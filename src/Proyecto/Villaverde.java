@@ -16,7 +16,8 @@ public class Villaverde {
                 ExploradorMapa.Resultado resultado = ExploradorMapa.explorarCiudad(jugadorCompleto, Ubicacion.VILLAVERDE);
                 if (resultado.getDestino() != null) return resultado.getDestino();
                 if (resultado.getEvento() != null) {
-                    atenderEdificio(sc, jugadorCompleto, resultado.getEvento());
+                    VisitaInterior.entrar(sc, jugadorCompleto, resultado.getEvento(),
+                            () -> atenderEdificio(sc, jugadorCompleto, resultado.getEvento()));
                     continue;
                 }
                 explorar = false;

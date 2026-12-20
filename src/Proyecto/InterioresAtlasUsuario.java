@@ -9,19 +9,14 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Fase 2: interiores transitables de CASA, TIENDA y CENTRO_POKEMON.
- * Todas las texturas y todos los muebles proceden del mismo atlas
- * proporcionado por el usuario. No crea sprites alternativos.
- * El indicador de jugador es únicamente una marca del control de UI.
- */
+/** Distribución y colisiones compartidas por la vista previa y la partida. */
 public final class InterioresAtlasUsuario {
     public static final int TILE=16;
     public static final int ESCALA=3;
     public static final int ANCHO=18;
     public static final int ALTO=13;
 
-    public enum Tipo { CASA, TIENDA, CENTRO_POKEMON }
+    public enum Tipo { CASA, TIENDA, CENTRO_POKEMON, GIMNASIO }
 
     public record Mueble(int x,int y,String sprite,String descripcion) { }
 
@@ -116,12 +111,12 @@ public final class InterioresAtlasUsuario {
         Interior i=new Interior(tipo,atlas);
         String piso=switch(tipo){
             case CASA -> "PISO_CASA";
-            case TIENDA -> "PISO_TIENDA";
+            case TIENDA, GIMNASIO -> "PISO_TIENDA";
             case CENTRO_POKEMON -> "PISO_CENTRO";
         };
         String pared=switch(tipo){
             case CASA -> "PARED_CASA";
-            case TIENDA -> "PARED_TIENDA";
+            case TIENDA, GIMNASIO -> "PARED_TIENDA";
             case CENTRO_POKEMON -> "PARED_CENTRO";
         };
         for(int y=0;y<ALTO;y++)for(int x=0;x<ANCHO;x++){
@@ -137,21 +132,28 @@ public final class InterioresAtlasUsuario {
         switch(tipo){
             case CASA -> {
                 i.mueble(3,3,"CAMA","Una cama para descansar.");
-                i.mueble(9,3,"MESA","Una mesa familiar.");
+                i.mueble(9,3,"MESA","Hablar con quien vive aquí.");
                 i.mueble(2,8,"ESTANTERIA","Una estantería de la casa.");
                 i.mueble(14,5,"MACETA","Una planta decorativa.");
             }
             case TIENDA -> {
-                i.mueble(5,3,"MOSTRADOR","Mostrador de la tienda. Pronto habrá un dependiente.");
+                i.mueble(8,3,"MOSTRADOR","Comprar artículos.");
                 i.mueble(2,4,"ESTANTERIA_GRANDE","Productos colocados en la estantería.");
-                i.mueble(11,4,"ESTANTERIA_PEQUENA","Productos para entrenadores.");
+                i.mueble(12,4,"ESTANTERIA_PEQUENA","Productos para entrenadores.");
                 i.mueble(14,8,"VITRINA","Una vitrina con artículos de aventura.");
             }
+            case GIMNASIO -> {
+                i.mueble(8,3,"MOSTRADOR","Consultar el desafío del gimnasio.");
+                i.mueble(3,5,"MACETA","Un laurel de los campeones.");
+                i.mueble(13,5,"MACETA","Un laurel de los campeones.");
+                i.mueble(3,8,"VITRINA","Medallas de la liga local.");
+                i.mueble(13,8,"VITRINA","Trofeos de la liga local.");
+            }
             case CENTRO_POKEMON -> {
-                i.mueble(6,3,"MOSTRADOR","Mostrador de curación. Aún falta la enfermera.");
-                i.mueble(12,3,"MAQUINA_CENTRO","Una máquina del Centro Pokémon.");
-                i.mueble(2,3,"MAQUINA_AZUL","Equipamiento de asistencia Pokémon.");
-                i.mueble(14,8,"TERMINAL","Terminal del Centro Pokémon.");
+                i.mueble(8,3,"MOSTRADOR","Hablar con el personal de curación.");
+                i.mueble(12,3,"MAQUINA_CENTRO","Curar al equipo.");
+                i.mueble(2,3,"MAQUINA_AZUL","Abrir el PC.");
+                i.mueble(14,8,"TERMINAL","Abrir el PC.");
                 i.mueble(2,8,"MACETA","Planta ornamental.");
             }
         }
@@ -169,13 +171,19 @@ public final class InterioresAtlasUsuario {
     }
 
     /**
-     * Un servicio real puede asociarse a los muebles sin sustituir sus sprites.
+     * La partida usa el mobiliario interactivo y la vista previa conserva el atlas.
      * La acción se ejecuta solo al pulsar E, Espacio o el botón interactuar.
      */
     public static void visitar(JFrame padre,AtlasUsuario16 atlas,Tipo tipo,Runnable volver,
                                 java.util.function.Consumer<Mueble> servicio){
-        Interior i=generar(tipo,atlas);
-        JDialog ventana=new JDialog(padre,"Interior · "+tipo.name().replace('_',' '),
+        abrirSala(padre, generar(tipo,atlas), tipo.name().replace('_',' '), volver,
+                servicio == null ? null : (v,m) -> servicio.accept(m));
+    }
+
+    static void abrirSala(JFrame padre, Interior i, String titulo, Runnable volver,
+                          java.util.function.BiConsumer<JDialog,Mueble> servicio) {
+        AtlasUsuario16 atlas=i.atlas;
+        JDialog ventana=new JDialog(padre,titulo,
                 Dialog.ModalityType.DOCUMENT_MODAL);
         ventana.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         ventana.setLayout(new BorderLayout());
@@ -184,6 +192,9 @@ public final class InterioresAtlasUsuario {
         ventana.add(estado,BorderLayout.NORTH);
         JPanel lienzo=new JPanel(){
             int px=ANCHO/2,py=ALTO-2;
+            int direccion=SpriteJugador2D.ESPALDA, paso;
+            final SpriteJugador2D jugador=SpriteJugador2D.cargar();
+            final BufferedImage fondo=servicio==null ? null : ArteInterior.dibujar(i);
             {
                 setFocusable(true);
                 setPreferredSize(new Dimension(ANCHO*TILE*ESCALA,ALTO*TILE*ESCALA));
@@ -198,11 +209,18 @@ public final class InterioresAtlasUsuario {
                     getActionMap().put(accion,new AbstractAction(){
                         @Override public void actionPerformed(ActionEvent e){
                             int nx=px+tecla[1],ny=py+tecla[2];
-                            if(!i.puedePisar(nx,ny))return;
+                            direccion=tecla[1]<0 ? SpriteJugador2D.IZQUIERDA :
+                                    tecla[1]>0 ? SpriteJugador2D.DERECHA :
+                                    tecla[2]<0 ? SpriteJugador2D.ESPALDA : SpriteJugador2D.FRENTE;
+                            if(!i.puedePisar(nx,ny)){repaint();return;}
+                            paso=paso%2+1;
                             px=nx;py=ny;repaint();
                             if(i.esSalida(px,py))ventana.dispose();
-                            else estado.setText(" "+tipo.name().replace('_',' ')
-                                    +" · E: inspeccionar · Esc: salir");
+                            else {
+                                String cerca=i.interactuar(px,py);
+                                estado.setText(cerca==null ? " "+titulo+" · WASD / flechas · Esc para salir"
+                                        : " E / Espacio · "+cerca);
+                            }
                         }
                     });
                 }
@@ -213,7 +231,7 @@ public final class InterioresAtlasUsuario {
                         Mueble mueble=i.muebleCercano(px,py);
                         estado.setText(mueble==null?" Nada de interés cerca.":" "+mueble.descripcion());
                         if(mueble!=null && servicio!=null) {
-                            servicio.accept(mueble);
+                            servicio.accept(ventana,mueble);
                             SwingUtilities.invokeLater(() -> ventana.requestFocusInWindow());
                         }
                     }
@@ -229,6 +247,13 @@ public final class InterioresAtlasUsuario {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                         RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 int tam=TILE*ESCALA;
+                if(fondo!=null){
+                    g.drawImage(fondo,0,0,getWidth(),getHeight(),null);
+                    g.scale(getWidth()/(double)(ANCHO*TILE),getHeight()/(double)(ALTO*TILE));
+                    g.drawImage(jugador.fotograma(direccion,paso),px*TILE-2,py*TILE-4,20,20,null);
+                    g.dispose();
+                    return;
+                }
                 for(int y=0;y<ALTO;y++)for(int x=0;x<ANCHO;x++){
                     BufferedImage base=atlas.spriteInterior(i.suelo(x,y));
                     g.drawImage(base,x*tam,y*tam,tam,tam,null);
@@ -254,10 +279,20 @@ public final class InterioresAtlasUsuario {
         interactuar.addActionListener(e -> lienzo.getActionMap().get("interactuar")
                 .actionPerformed(new ActionEvent(lienzo,ActionEvent.ACTION_PERFORMED,"interactuar")));
         salir.addActionListener(e -> ventana.dispose());
+        interactuar.setFocusable(false);
+        salir.setFocusable(false);
         acciones.add(interactuar);
         acciones.add(salir);
         ventana.add(acciones,BorderLayout.SOUTH);
         ventana.pack();
+        Rectangle limites=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        double escala=Math.min(1,Math.min((limites.height-110.0)/(ALTO*TILE*ESCALA),
+                (limites.width-24.0)/(ANCHO*TILE*ESCALA)));
+        if(servicio!=null && escala<1){
+            lienzo.setPreferredSize(new Dimension((int)(ANCHO*TILE*ESCALA*escala),
+                    (int)(ALTO*TILE*ESCALA*escala)));
+            ventana.pack();
+        }
         ventana.setLocationRelativeTo(padre);
         ventana.addWindowListener(new java.awt.event.WindowAdapter(){
             @Override public void windowClosed(java.awt.event.WindowEvent e){
