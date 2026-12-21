@@ -1,17 +1,19 @@
 # Interiores jugables
 
-Desde las calles de Villaverde, los pueblos o el atlas regional, pisa una puerta para entrar. Usa WASD o las flechas y sitúate junto a un mueble. Pulsa **E** o **Espacio** para interactuar. Vuelve por la escalera inferior o pulsa **Esc** para regresar a la calle.
+Desde las calles de Villaverde, los pueblos o el atlas regional, pisa una puerta para entrar. Usa WASD o las flechas y sitúate junto a un mueble. La flecha dorada marca el objeto seleccionado. Si hay dos a tu lado, gira hacia el que quieras usar. Pulsa **E** o **Espacio** para interactuar. Vuelve por la escalera inferior o pulsa **Esc** para regresar a la calle.
 
-![Casa y centro arriba, gimnasio y tienda abajo](docs/interiores.png)
+![Centro y tienda, casa y gimnasio, casino y sede del Gobierno](docs/interiores.png)
 
 | Lugar | Interacción |
 | --- | --- |
 | Centro | Habla en el mostrador para consultar estadísticas y servicios. La máquina roja cura al equipo y los terminales abren el PC. |
 | Tienda | Compra desde el mostrador, las estanterías o la vitrina con el dinero de la partida. |
-| Casa | Habla junto a la mesa. En casa de mamá se conserva la ayuda inicial de una sola vez. |
+| Casa | Habla junto a la mesa. Algunas casas tienen un PC junto a la cama. En casa de mamá se conserva la ayuda inicial de una sola vez. |
 | Gimnasio | Acércate al mostrador para consultar el desafío. Al activarlo sales de la sala y se aplican las reglas de la ciudad. |
+| Casino de Comillas | Acércate a una de las mesas o al mostrador para abrir la ruleta. |
+| Gobierno de Vitoria | Pide audiencia en recepción. Puedes examinar los archivos y el sello de la ciudad. |
 
-Los accesos rápidos del menú siguen disponibles. La opción de prueba del atlas conserva sus gráficos originales y funciona como vista previa sin progreso. Si faltan los archivos del atlas, la puerta abre el servicio directamente.
+Al activar la ruleta o solicitar audiencia sales de la sala y se abre el servicio habitual. Los accesos rápidos del menú siguen disponibles. La opción de prueba del atlas conserva sus gráficos originales y funciona como vista previa sin progreso. Si faltan los archivos del atlas, la puerta abre el servicio directamente.
 
 ## Recursos y pruebas
 

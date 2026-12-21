@@ -16,9 +16,14 @@ public final class InterioresAtlasUsuario {
     public static final int ANCHO=18;
     public static final int ALTO=13;
 
-    public enum Tipo { CASA, TIENDA, CENTRO_POKEMON, GIMNASIO }
+    public enum Tipo { CASA, TIENDA, CENTRO_POKEMON, GIMNASIO, CASINO, GOBIERNO }
 
-    public record Mueble(int x,int y,String sprite,String descripcion) { }
+    public record Mueble(int x,int y,String sprite,String descripcion,int ancho,int alto) { }
+
+    private static int orientacion(int dx,int dy){
+        if(dx!=0) return dx<0 ? SpriteJugador2D.IZQUIERDA : SpriteJugador2D.DERECHA;
+        return dy<0 ? SpriteJugador2D.ESPALDA : SpriteJugador2D.FRENTE;
+    }
 
     public static final class Interior {
         private final Tipo tipo;
@@ -44,16 +49,19 @@ public final class InterioresAtlasUsuario {
         public boolean esSalida(int x,int y){return x==puertaX&&y==puertaY;}
         /** Mueble vecino al jugador. Devuelve la entidad real, no solo su texto. */
         public Mueble muebleCercano(int x,int y){
+            return muebleCercano(x,y,-1);
+        }
+        // Cuando hay dos objetos contiguos se elige el que mira el jugador.
+        Mueble muebleCercano(int x,int y,int direccion){
+            Mueble vecino=null;
             for(Mueble m:muebles){
-                BufferedImage im=atlas.spriteInterior(m.sprite());
-                int ax=Math.max(1,(im.getWidth()+TILE-1)/TILE);
-                int ay=Math.max(1,(im.getHeight()+TILE-1)/TILE);
-                for(int yy=m.y();yy<m.y()+ay;yy++)
-                    for(int xx=m.x();xx<m.x()+ax;xx++)
-                        if(Math.abs(x-xx)+Math.abs(y-yy)==1)
-                            return m;
+                int dx=Math.max(m.x(),Math.min(x,m.x()+m.ancho()-1))-x;
+                int dy=Math.max(m.y(),Math.min(y,m.y()+m.alto()-1))-y;
+                if(Math.abs(dx)+Math.abs(dy)!=1) continue;
+                if(vecino==null) vecino=m;
+                if(direccion==orientacion(dx,dy)) return m;
             }
-            return null;
+            return vecino;
         }
         public String interactuar(int x,int y){
             Mueble encontrado = muebleCercano(x,y);
@@ -71,7 +79,7 @@ public final class InterioresAtlasUsuario {
                         throw new IllegalArgumentException("Mueble superpuesto: "+nombre);
                     bloqueado[yy][xx]=true;
                 }
-            muebles.add(new Mueble(x,y,nombre,descripcion));
+            muebles.add(new Mueble(x,y,nombre,descripcion,ancho,alto));
         }
         /** Comprobar que cada habitación cuenta con una salida accesible. */
         public boolean salidaAlcanzable() {
@@ -107,16 +115,20 @@ public final class InterioresAtlasUsuario {
     private InterioresAtlasUsuario(){}
 
     public static Interior generar(Tipo tipo,AtlasUsuario16 atlas){
+        return generar(tipo,atlas,0);
+    }
+
+    static Interior generar(Tipo tipo,AtlasUsuario16 atlas,int variante){
         if(tipo==null||atlas==null)throw new IllegalArgumentException("Interior y atlas requeridos");
         Interior i=new Interior(tipo,atlas);
         String piso=switch(tipo){
             case CASA -> "PISO_CASA";
-            case TIENDA, GIMNASIO -> "PISO_TIENDA";
+            case TIENDA, GIMNASIO, CASINO, GOBIERNO -> "PISO_TIENDA";
             case CENTRO_POKEMON -> "PISO_CENTRO";
         };
         String pared=switch(tipo){
             case CASA -> "PARED_CASA";
-            case TIENDA, GIMNASIO -> "PARED_TIENDA";
+            case TIENDA, GIMNASIO, CASINO, GOBIERNO -> "PARED_TIENDA";
             case CENTRO_POKEMON -> "PARED_CENTRO";
         };
         for(int y=0;y<ALTO;y++)for(int x=0;x<ANCHO;x++){
@@ -131,16 +143,35 @@ public final class InterioresAtlasUsuario {
 
         switch(tipo){
             case CASA -> {
-                i.mueble(3,3,"CAMA","Una cama para descansar.");
-                i.mueble(9,3,"MESA","Hablar con quien vive aquí.");
-                i.mueble(2,8,"ESTANTERIA","Una estantería de la casa.");
-                i.mueble(14,5,"MACETA","Una planta decorativa.");
+                boolean espejo=variante%2!=0;
+                i.mueble(espejo?13:3,3,"CAMA","La colcha está recién planchada.");
+                i.mueble(espejo?5:10,3,"MESA","Hablar con quien vive aquí.");
+                i.mueble(espejo?13:2,8,"ESTANTERIA","Un diario describe el atajo al sur de Villaverde.");
+                i.mueble(espejo?2:14,4,"MACETA","Una planta de hojas aromáticas.");
+                i.mueble(espejo?4:11,8,"DECORACION","Un sofá con cojines bordados.");
+                if(variante==2) i.mueble(6,3,"TERMINAL","Abrir el PC.");
+            }
+            case CASINO -> {
+                i.mueble(8,3,"MOSTRADOR","Consultar la ruleta de Comillas.");
+                i.mueble(3,6,"MESA","Jugar a la ruleta.");
+                i.mueble(12,6,"MESA","Jugar a la ruleta.");
+                i.mueble(2,3,"MACETA","Una palmera de interior.");
+                i.mueble(14,3,"MACETA","Una palmera de interior.");
+            }
+            case GOBIERNO -> {
+                i.mueble(8,3,"MOSTRADOR","Solicitar audiencia con el Gobierno.");
+                i.mueble(2,3,"ESTANTERIA_GRANDE","Expedientes de las ligas regionales.");
+                i.mueble(12,3,"ESTANTERIA_GRANDE","Archivo de los líderes de gimnasio.");
+                i.mueble(3,8,"DECORACION","Asientos de la sala de espera.");
+                i.mueble(12,8,"DECORACION","Asientos de la sala de espera.");
+                i.mueble(8,7,"VITRINA","El sello oficial de Vitoria.");
             }
             case TIENDA -> {
                 i.mueble(8,3,"MOSTRADOR","Comprar artículos.");
                 i.mueble(2,4,"ESTANTERIA_GRANDE","Productos colocados en la estantería.");
                 i.mueble(12,4,"ESTANTERIA_PEQUENA","Productos para entrenadores.");
-                i.mueble(14,8,"VITRINA","Una vitrina con artículos de aventura.");
+                i.mueble(13,8,"VITRINA","Comprar artículos de aventura.");
+                i.mueble(3,8,"CAJA_MADERA","Comprar productos recién llegados.");
             }
             case GIMNASIO -> {
                 i.mueble(8,3,"MOSTRADOR","Consultar el desafío del gimnasio.");
@@ -155,6 +186,7 @@ public final class InterioresAtlasUsuario {
                 i.mueble(2,3,"MAQUINA_AZUL","Abrir el PC.");
                 i.mueble(14,8,"TERMINAL","Abrir el PC.");
                 i.mueble(2,8,"MACETA","Planta ornamental.");
+                i.mueble(5,8,"DECORACION","Un banco para los entrenadores.");
             }
         }
         if(!i.salidaAlcanzable())
@@ -194,6 +226,13 @@ public final class InterioresAtlasUsuario {
             int px=ANCHO/2,py=ALTO-2;
             int direccion=SpriteJugador2D.ESPALDA, paso, secuencia;
             final SpriteJugador2D jugador=SpriteJugador2D.enPartida();
+            Mueble objetivo(){return i.muebleCercano(px,py,direccion);}
+            void actualizar(){
+                Mueble m=objetivo();
+                estado.setText(m==null ? " "+titulo+" · WASD / flechas · Esc para salir"
+                        : " E / Espacio · "+m.descripcion());
+                repaint();
+            }
             final Timer reposo=new Timer(138, e -> { paso=0; repaint(); });
             final BufferedImage fondo=servicio==null ? null : ArteInterior.dibujar(i);
             {
@@ -211,19 +250,13 @@ public final class InterioresAtlasUsuario {
                     getActionMap().put(accion,new AbstractAction(){
                         @Override public void actionPerformed(ActionEvent e){
                             int nx=px+tecla[1],ny=py+tecla[2];
-                            direccion=tecla[1]<0 ? SpriteJugador2D.IZQUIERDA :
-                                    tecla[1]>0 ? SpriteJugador2D.DERECHA :
-                                    tecla[2]<0 ? SpriteJugador2D.ESPALDA : SpriteJugador2D.FRENTE;
-                            if(!i.puedePisar(nx,ny)){paso=0;repaint();return;}
+                            direccion=orientacion(tecla[1],tecla[2]);
+                            if(!i.puedePisar(nx,ny)){paso=0;actualizar();return;}
                             paso=1+(secuencia++%2);
                             reposo.restart();
-                            px=nx;py=ny;repaint();
+                            px=nx;py=ny;
                             if(i.esSalida(px,py))ventana.dispose();
-                            else {
-                                String cerca=i.interactuar(px,py);
-                                estado.setText(cerca==null ? " "+titulo+" · WASD / flechas · Esc para salir"
-                                        : " E / Espacio · "+cerca);
-                            }
+                            else actualizar();
                         }
                     });
                 }
@@ -231,7 +264,7 @@ public final class InterioresAtlasUsuario {
                 teclas.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE,0),"interactuar");
                 getActionMap().put("interactuar",new AbstractAction(){
                     @Override public void actionPerformed(ActionEvent e){
-                        Mueble mueble=i.muebleCercano(px,py);
+                        Mueble mueble=objetivo();
                         estado.setText(mueble==null?" Nada de interés cerca.":" "+mueble.descripcion());
                         if(mueble!=null && servicio!=null) {
                             servicio.accept(ventana,mueble);
@@ -255,6 +288,7 @@ public final class InterioresAtlasUsuario {
                     g.translate((getWidth()-ANCHO*TILE*escala)/2,(getHeight()-ALTO*TILE*escala)/2);
                     g.scale(escala,escala);
                     g.drawImage(fondo,0,0,null);
+                    ArteInterior.marcar(g,objetivo());
                     jugador.pintar(g,direccion,paso,px*TILE,py*TILE,TILE);
                     g.dispose();
                     return;
