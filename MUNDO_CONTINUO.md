@@ -4,9 +4,13 @@
 
 Camina con **WASD** o las flechas. Desde Villaverde sigue el camino hacia la derecha para cruzar la Ruta 1 y llegar a Nava. La cámara sigue al personaje y el encabezado indica el lugar y la posición global. Usa **Vista amplia** para ver más terreno o **Zoom +** para acercarte. **Esc** abre las opciones de la zona actual.
 
+Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8. En las rutas hay cruces, senderos que rodean lagunas y arboledas y atajos entre pueblos. La Ruta 7 tiene el doble de anchura que las demás.
+
+Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
+
 ## Qué se carga
 
-La aventura usa el recorrido de Studio, con 23 lugares y 828 × 24 casillas en la configuración base. El primer acceso prepara el recorrido completo de la generación activa. Las siguientes visitas reutilizan esos datos. La cámara pinta únicamente el área visible. Al cambiar de generación se genera el recorrido correspondiente.
+La aventura usa el recorrido de Studio, con 23 lugares y 216 × 192 casillas en cuatro filas conectadas en la configuración base. El primer acceso prepara el recorrido completo de la generación activa. Las siguientes visitas reutilizan esos datos. La cámara pinta únicamente el área visible. Al cambiar de generación se genera el recorrido correspondiente.
 
 El atlas regional mantiene su función de exploración independiente. Elige un punto inicial y camina entre sus 12 lugares. Los interiores y combates se siguen abriendo aparte y, al volver, conservas tu punto de retorno.
 
@@ -14,7 +18,7 @@ El atlas regional mantiene su función de exploración independiente. Elige un p
 
 Las partidas guardan la zona y las coordenadas locales como antes. El multijugador usa coordenadas globales por generación y distingue aventura de atlas. Todos los jugadores deben tener la misma versión, el mismo orden de zonas y las mismas dimensiones de los mapas personalizados.
 
-Los mapas .pmap mantienen sus colisiones y objetos. El editor debe dejar accesibles sus bordes laterales a media altura para enlazarlos con sus vecinos. Reinicia la partida si has cambiado estos archivos durante la exploración.
+Si hay algún mapa .pmap personalizado, el recorrido tiene otra longitud o el penúltimo lugar no es una ruta, se conserva la distribución lineal. Los mapas .pmap mantienen sus colisiones y objetos. El editor debe dejar accesibles sus bordes laterales a media altura para enlazarlos con sus vecinos. Reinicia la partida si has cambiado estos archivos durante la exploración.
 
 ## Comprobaciones
 
@@ -24,4 +28,4 @@ Con el juego y las pruebas compilados en build, ejecuta desde la raíz:
 java -ea -Djava.awt.headless=true -cp build Proyecto.ExploradorMapaSmokeTest
 ```
 
-La prueba recorre el camino central en las diez generaciones, revisa entradas, posiciones locales y uniones visibles. También usa las acciones de Swing para caminar de Villaverde a la Ruta 1 y volver en el mismo panel.
+La prueba recorre las diez generaciones a pie, con y sin hierba alta. Comprueba los accesos por los cuatro lados de cada zona, las puertas y la recuperación de posiciones guardadas. También usa las acciones de Swing para caminar de Villaverde a la Ruta 1 y volver en el mismo panel.

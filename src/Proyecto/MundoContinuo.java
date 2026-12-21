@@ -19,9 +19,10 @@ final class MundoContinuo {
     final int ancho, alto;
     final String red;
     final boolean agua;
-    private final Tramo[] columnas;
+    private final Tramo[][] filas;
+    private static final int COLUMNAS = 6, FILAS = 4;
 
-    private MundoContinuo(List<Tramo> partes, String red) {
+    private MundoContinuo(List<Tramo> partes, String red, boolean regional) {
         this.red = red;
         int arriba = 0, abajo = 0, total = 0;
         boolean hayAgua = false;
@@ -33,17 +34,24 @@ final class MundoContinuo {
             for (byte tipo : m.tipos) if (tipo == ExploradorMapa.TIPO_AGUA) hayAgua = true;
         }
         agua = hayAgua;
-        ancho = total;
-        alto = arriba + abajo;
-        columnas = new Tramo[ancho];
+        ancho = regional ? COLUMNAS * MapasRegion2D.ANCHO : total;
+        alto = regional ? FILAS * MapasRegion2D.ALTO_REGION : arriba + abajo;
+        filas = new Tramo[regional ? FILAS : 1][ancho];
         int x = 0;
         List<Tramo> posiciones = new ArrayList<>();
-        for (Tramo parte : partes) {
+        for (int i=0; i<partes.size(); i++) {
+            Tramo parte = partes.get(i);
             MapaDatos m = parte.datos;
-            Tramo t = new Tramo(parte.lugar, parte.region, m, x, arriba - m.alto/2);
+            // Alternar la dirección conserva las conexiones del recorrido de Studio.
+            int fila = regional ? i / COLUMNAS : 0;
+            boolean inversa = fila % 2 != 0;
+            if (regional && i % COLUMNAS == 0) x = inversa ? ancho : 0;
+            if (inversa) x -= m.ancho;
+            int y = regional ? fila * m.alto : arriba - m.alto/2;
+            Tramo t = new Tramo(parte.lugar, parte.region, m, x, y);
             posiciones.add(t);
-            java.util.Arrays.fill(columnas, x, x + m.ancho, t);
-            x += m.ancho;
+            java.util.Arrays.fill(filas[fila], x, x + m.ancho, t);
+            if (!inversa) x += m.ancho;
         }
         tramos = List.copyOf(posiciones);
     }
@@ -51,12 +59,17 @@ final class MundoContinuo {
     static MundoContinuo aventura(Generacion gen) {
         List<Tramo> partes = new ArrayList<>();
         List<Ubicacion> orden = Mapa.getRecorrido();
+        // La ruta anterior al último pueblo ocupa dos columnas. Los mapas de autor conservan sus dimensiones.
+        boolean regional = orden.size() == COLUMNAS * FILAS - 1
+                && Mapa.zonaDe(orden.get(orden.size()-2)) != null
+                && orden.stream().noneMatch(ExploradorMapa::hayMapaPersonalizado);
         for (int i=0;i<orden.size();i++) {
             Ubicacion lugar = orden.get(i);
-            MapaDatos datos = ExploradorMapa.cargarMapa(lugar, gen, i>0, i+1<orden.size());
+            int columnas = !regional ? 0 : i == orden.size()-2 ? 2 : 1;
+            MapaDatos datos = ExploradorMapa.cargarMapa(lugar, gen, i>0, i+1<orden.size(), columnas);
             partes.add(new Tramo(lugar, null, datos, 0, 0));
         }
-        return new MundoContinuo(partes, "MUNDO:GEN" + gen.getNumero());
+        return new MundoContinuo(partes, (regional ? "REGION:GEN" : "MUNDO:GEN") + gen.getNumero(), regional);
     }
 
     static MundoContinuo atlas(Generacion gen) {
@@ -68,12 +81,12 @@ final class MundoContinuo {
             var datos = ExploradorMapa.convertir(MapasRegion2D.generar(region,null,i>0,i+1<regiones.size()));
             partes.add(new Tramo(null, region, datos, 0, 0));
         }
-        return new MundoContinuo(partes, "ATLAS:GEN" + gen.getNumero());
+        return new MundoContinuo(partes, "ATLAS:GEN" + gen.getNumero(), false);
     }
 
     Tramo en(int x, int y) {
-        if (x < 0 || x >= ancho) return null;
-        Tramo t = columnas[x];
+        if (x < 0 || x >= ancho || y < 0 || y >= alto) return null;
+        Tramo t = filas[y / (alto / filas.length)][x];
         return t.datos.dentro(x-t.x, y-t.y) ? t : null;
     }
 
@@ -101,8 +114,14 @@ final class MundoContinuo {
 
     Point inicio(Jugador jugador, String id) {
         Tramo t = tramos.stream().filter(z -> z.id().equals(id)).findFirst().orElseThrow();
-        Point local = ExploradorMapa.buscarInicio(t.datos, jugador.getPosicionMapa(id),
-                jugador.puedeNavegarAgua());
+        int[] guardada = jugador.getPosicionMapa(id);
+        boolean navegar = jugador.puedeNavegarAgua();
+        // La mitad geométrica puede caer en una laguna o dentro de la hierba.
+        if (filas.length>1 && (guardada==null || guardada.length!=2
+                || !t.datos.puedePisar(guardada[0],guardada[1],navegar))) {
+            return t.ruta() ? t.global(3,12) : t.global(18,12);
+        }
+        Point local = ExploradorMapa.buscarInicio(t.datos, guardada, navegar);
         return t.global(local.x,local.y);
     }
 

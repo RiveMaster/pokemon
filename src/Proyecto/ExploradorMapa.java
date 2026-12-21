@@ -405,7 +405,7 @@ public final class ExploradorMapa {
         var tramo = mapa.en(p.x,p.y);
         String agua = jugador.puedeNavegarAgua() ? "Puedes cruzar agua." : "No puedes cruzar agua todavía.";
         etiqueta.setText("  " + tramo.nombre() + "  ·  Posición global " + (p.x + 1) + ", " + (p.y + 1)
-                + "  ·  " + agua);
+                + "  ·  " + (mapa.hierbaDeRuta(p.x,p.y) ? "Hierba alta · Posible encuentro" : agua));
     }
 
     private static void centrarVista(JScrollPane scroll, MapaCanvas lienzo) {
@@ -439,8 +439,13 @@ public final class ExploradorMapa {
         return new Point(0, 0);
     }
 
-    static MapaDatos cargarMapa(Ubicacion ubicacion, Generacion generacion, boolean oeste, boolean este) {
-        for (Path candidato : rutasMapa(ubicacion)) {
+    static boolean hayMapaPersonalizado(Ubicacion lugar) {
+        return rutasMapa(lugar).stream().anyMatch(Files::isRegularFile);
+    }
+
+    static MapaDatos cargarMapa(Ubicacion ubicacion, Generacion generacion, boolean oeste,
+                                boolean este, int columnas) {
+        if (columnas == 0) for (Path candidato : rutasMapa(ubicacion)) {
             if (!Files.isRegularFile(candidato)) continue;
             try {
                 return leerPmap(candidato);
@@ -454,7 +459,7 @@ public final class ExploradorMapa {
         if (indice == 6 && Mapa.zonaDe(ubicacion) != null) indice = 1;
         CatalogoMapasGeneracionales.Mapa tema =
                 CatalogoMapasGeneracionales.obtener(generacion, indice);
-        return convertir(MapasRegion2D.generar(tema, ubicacion, oeste, este));
+        return convertir(MapasRegion2D.generar(tema, ubicacion, oeste, este, columnas));
     }
 
     static MapaDatos convertir(MapasRegion2D.Resultado generado) {

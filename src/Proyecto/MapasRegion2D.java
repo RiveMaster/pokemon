@@ -16,6 +16,7 @@ import java.util.Random;
 public final class MapasRegion2D {
     public static final int ANCHO = 36;
     public static final int ALTO = 24;
+    static final int ALTO_REGION = 2 * ALTO;
     public static final byte NORMAL = 0, BLOQUEO = 1, HIERBA = 2, AGUA = 3;
 
     public record Puerta(int x, int y, String servicio) { }
@@ -46,9 +47,9 @@ public final class MapasRegion2D {
     }
 
     private static final class Estado {
-        final int w=ANCHO,h=ALTO;
-        final int[][] capas=new int[3][w*h];
-        final boolean[] colisiones=new boolean[w*h], manuales=new boolean[w*h], hierba=new boolean[w*h];
+        final int w,h;
+        final int[][] capas;
+        final boolean[] colisiones, manuales, hierba;
         final ArrayList<BufferedImage> paleta=new ArrayList<>();
         final ArrayList<Byte> tipos=new ArrayList<>();
         final ArrayList<Puerta> puertas=new ArrayList<>();
@@ -60,7 +61,13 @@ public final class MapasRegion2D {
         int cesped, oscuro, claro, camino, tallo, flores, agua, arena, roca, cueva,
                 arbol, arbol2, arbusto, columna, senal, lampara, puente, valla,
                 nieve, piedra, suelo;
-        Estado(CatalogoMapasGeneracionales.Mapa mapa, boolean oeste, boolean este) {
+        Estado(CatalogoMapasGeneracionales.Mapa mapa, boolean oeste, boolean este, int columnas) {
+            w=ANCHO*Math.max(1,columnas);
+            h=columnas>0 ? ALTO_REGION : ALTO;
+            capas=new int[3][w*h];
+            colisiones=new boolean[w*h];
+            manuales=new boolean[w*h];
+            hierba=new boolean[w*h];
             this.mapa=mapa;
             this.oeste=oeste;
             this.este=este;
@@ -248,8 +255,13 @@ public final class MapasRegion2D {
 
     static Resultado generar(CatalogoMapasGeneracionales.Mapa mapa, Ubicacion ubicacion,
                               boolean oeste, boolean este) {
+        return generar(mapa,ubicacion,oeste,este,0);
+    }
+
+    static Resultado generar(CatalogoMapasGeneracionales.Mapa mapa, Ubicacion ubicacion,
+                              boolean oeste, boolean este, int columnas) {
         if(mapa==null)throw new IllegalArgumentException("Mapa regional requerido");
-        Estado e=new Estado(mapa,oeste,este);
+        Estado e=new Estado(mapa,oeste,este,columnas);
         int variacion=mapa.generacion().getNumero()*7+mapa.indice()*13;
         e.cesped=e.tile("CESPED",variacion,NORMAL);
         e.oscuro=e.tile("CESPED_OSCURO",variacion+1,NORMAL);
@@ -278,6 +290,17 @@ public final class MapasRegion2D {
             int v=(int)Math.floorMod(n,17);
             if(v==0||v==1)e.sueloFondo(x,y,e.oscuro);
             else if(v==2)e.sueloFondo(x,y,e.claro);
+        }
+
+        if (columnas>0) {
+            e.rnd.setSeed(mapa.semilla() + 7919L * ubicacion.ordinal());
+            if (Mapa.zonaDe(ubicacion)!=null) rutaAbierta(e,ubicacion);
+            else {
+                ciudad(e,ubicacion);
+                parque(e);
+            }
+            aplicarCaminosConectados(e);
+            return new Resultado(e);
         }
 
         switch(mapa.bioma()) {
@@ -382,7 +405,12 @@ public final class MapasRegion2D {
             int material=tipo[y][x];
             if(material==0)continue;
             int cardinal=mascaraCamino(tipo,x,y,material,false);
-            if (Math.abs(y-e.h/2)<=1) {
+            if (e.h==ALTO_REGION) {
+                if (y==0) cardinal|=1;
+                if (y==e.h-1) cardinal|=4;
+                if (x==0) cardinal|=8;
+                if (x==e.w-1) cardinal|=2;
+            } else if (Math.abs(y-e.h/2)<=1) {
                 if (x==0 && e.oeste) cardinal|=8;
                 if (x==e.w-1 && e.este) cardinal|=2;
             }
@@ -416,9 +444,92 @@ public final class MapasRegion2D {
         return mascara;
     }
 
+    // Los cruces laterales quedan a la altura de la plaza. Cada columna tiene
+    // su propio enlace norte-sur, incluso en la ruta de doble anchura.
+    private static void rutaAbierta(Estado e, Ubicacion lugar) {
+        boolean humedal = lugar==Ubicacion.RUTA4 || lugar==Ubicacion.RUTA8 || lugar==Ubicacion.RUTA9;
+        boolean bosque = lugar==Ubicacion.RUTA3 || lugar==Ubicacion.RUTA7 || lugar==Ubicacion.RUTA10;
+        for (int base=0; base<e.w; base+=ANCHO) {
+            int centro=base+ANCHO/2;
+            int giro=e.rnd.nextBoolean() ? 1 : -1;
+            int cy=26+e.rnd.nextInt(8);
+            int rx=6+e.rnd.nextInt(4), ry=5+e.rnd.nextInt(3);
+            // Islas de vegetación y charcas, antes de abrir los senderos.
+            for (int j=0;j<4;j++) for (int i=0;i<3;i++) {
+                int px=base+5+i*12+e.rnd.nextInt(3), py=5+j*12+e.rnd.nextInt(3);
+                mancha(e,px,py,4+e.rnd.nextInt(3),4+e.rnd.nextInt(2),e.tallo);
+            }
+            for (int k=0;k<(bosque ? 14 : 7);k++) {
+                int x=base+3+e.rnd.nextInt(30), y=3+e.rnd.nextInt(e.h-6);
+                mancha(e,x,y,2+e.rnd.nextInt(3),2+e.rnd.nextInt(2),
+                        humedal && k%2==0 ? e.agua : e.arbol);
+            }
+            mancha(e,centro,cy,rx-2,ry-2,bosque ? e.arbol : e.agua);
+            int cruce=centro+giro*4, nivel=ALTO/2+giro*(3+e.rnd.nextInt(3));
+            int oeste=base+6+e.rnd.nextInt(5), este=base+25+e.rnd.nextInt(5);
+            int salida=humedal ? 24-nivel : bosque ? 12 : nivel;
+            senda(e,base,12, oeste,12, oeste,nivel, cruce,nivel,
+                    cruce,salida, este,salida, este,12, base+ANCHO-1,12);
+            senda(e,centro,0, centro,4, cruce,4, cruce,cy-ry, centro,cy-ry);
+            for (int lado : new int[]{-1,1}) {
+                int x=centro+lado*rx;
+                int curva=bosque ? 3 : lado==giro ? 2 : 0;
+                senda(e,centro,cy-ry, x,cy-ry, x,cy, x+lado*curva,cy,
+                        x+lado*curva,cy+ry, centro,cy+ry);
+                if (humedal || (bosque && lado==giro)) {
+                    // Atajo al sendero de la ribera desde el camino del pueblo.
+                    int enlace=lado<0 ? oeste : este;
+                    senda(e,enlace,lado<0 ? nivel : salida, enlace,cy-3, x,cy-3);
+                }
+            }
+            senda(e,centro,cy+ry, centro,e.h-1);
+        }
+    }
+
+    private static void parque(Estado e) {
+        for (int lado : new int[]{-1,1}) {
+            int x=18+lado*(8+e.rnd.nextInt(3));
+            int y=32+e.rnd.nextInt(6);
+            mancha(e,x,y,7,8,e.flores);
+            mancha(e,x,y,5,4,e.rnd.nextBoolean() ? e.arbol : e.agua);
+            mancha(e,x,44,6,2,e.arbol);
+            senda(e,18,24, x,24, x,y-5);
+        }
+        senda(e,18,0,18,e.h-1);
+    }
+
+    private static void mancha(Estado e,int cx,int cy,int rx,int ry,int tile) {
+        for (int y=cy-ry;y<=cy+ry;y++) for (int x=cx-rx;x<=cx+rx;x++) {
+            if (!e.dentro(x,y)) continue;
+            double dx=(x-cx)/(double)rx, dy=(y-cy)/(double)ry;
+            if (dx*dx+dy*dy>0.85+e.rnd.nextDouble()*0.3) continue;
+            int i=e.pos(x,y);
+            if (e.colisiones[i]) continue;
+            if (tile==e.tallo) e.hierba(x,y);
+            else if (tile==e.flores) e.suelo(x,y,e.flores);
+            else {
+                e.hierba[i]=false;
+                e.capas[1][i]=-1;
+                if (tile==e.agua) e.lago(x,y);
+                else e.solido(x,y,e.rnd.nextInt(4)==0 ? e.arbol2 : e.arbol);
+            }
+        }
+    }
+
+    /** Polilínea de segmentos horizontales o verticales de dos casillas de ancho. */
+    private static void senda(Estado e,int x,int y,int... puntos) {
+        for (int i=0;i<puntos.length;i+=2) {
+            int finX=puntos[i], finY=puntos[i+1];
+            for (int j=Math.min(y,finY)-1;j<=Math.max(y,finY);j++)
+                for (int k=Math.min(x,finX)-1;k<=Math.max(x,finX);k++) e.dejarPaso(k,j);
+            x=finX;
+            y=finY;
+        }
+    }
+
     private static void ciudad(Estado e,Ubicacion ubicacion){
         boolean grande=e.mapa.bioma().equals("CIUDAD");
-        int cy=e.h/2;
+        int cy=ALTO/2;
         for(int x=0;x<e.w;x++)for(int y=cy-2;y<=cy+2;y++) e.suelo(x,y,e.piedra);
         for(int y=1;y<e.h-1;y++){
             for(int x=17;x<=19;x++)e.suelo(x,y,e.piedra);

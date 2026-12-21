@@ -43,6 +43,27 @@ final class VillaPublica {
                     pintar(g,48,96,16,16,0,0,32,32);
                     pintar(g,64,96,16,16,0,0,32,32);
                 }
+                case "HIERBA_ALTA" -> {
+                    // Matas propias en dos filas escalonadas, con sombra y puntas claras.
+                    g.setColor(new Color(0x489c58));
+                    g.fillRect(0,0,32,32);
+                    for (int y=0;y<32;y+=16) for (int i=-1;i<3;i++) {
+                        int x=i*16+(y==0 ? 0 : 8);
+                        g.setColor(new Color(0x216c48));
+                        g.fillRect(x+2,y+8,12,6);
+                        g.fillRect(x+4,y+14,8,2);
+                        for (int j=0;j<3;j++) {
+                            int px=x+j*6, py=y+(j==1 ? 0 : 4);
+                            g.setColor(new Color(0x216c48));
+                            g.fillRect(px,py,4,8);
+                            g.setColor(new Color(0x81d348));
+                            g.fillRect(px,py,2,4);
+                            g.fillRect(px+2-j,py+4,2,4);
+                            g.setColor(new Color(0xb7e659));
+                            g.fillRect(px,py,2,2);
+                        }
+                    }
+                }
                 case "FLORES" -> pintar(g,80,96,16,16,0,0,32,32);
                 case "ARBOL", "ARBOL2" -> {
                     int x = tipo.equals("ARBOL2") ? 144 : 96;

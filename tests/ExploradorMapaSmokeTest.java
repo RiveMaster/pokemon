@@ -82,7 +82,7 @@ public final class ExploradorMapaSmokeTest {
 
     private static void probarPasoSwing(Jugador jugador) throws Exception {
         MundoContinuo mundo = MundoContinuo.aventura(Generacion.GEN1);
-        int x = mundo.tramos.get(1).x(), y = mundo.alto/2;
+        int x = mundo.tramos.get(1).x(), y = 12;
         var resultado = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.Resultado>();
         var cierre = new java.util.concurrent.atomic.AtomicBoolean();
         var panel = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.MapaCanvas>();
@@ -119,8 +119,8 @@ public final class ExploradorMapaSmokeTest {
         for (Generacion gen : Generacion.values()) {
             MundoContinuo mundo = MundoContinuo.aventura(gen);
             comprobar(mundo.tramos.size() == Mapa.getRecorrido().size(), "faltan lugares de la aventura");
-            comprobar(mundo.ancho == 36*23 && mundo.alto == 24, "dimensiones de la aventura base");
-            comprobarCruces(mundo, jugador);
+            comprobar(mundo.ancho == 216 && mundo.alto == 192, "dimensiones de la aventura base");
+            comprobarRegion(mundo, jugador);
             jugador.setUbicacion(Ubicacion.NAVA);
             MundoContinuo atlas = MundoContinuo.atlas(gen);
             comprobar(atlas.tramos.size() == 12, "el atlas debe incluir las dos regiones nuevas");
@@ -128,6 +128,63 @@ public final class ExploradorMapaSmokeTest {
             comprobar(jugador.getUbicacion()==Ubicacion.NAVA, "el atlas alteró la aventura");
             comprobar(!atlas.red.equals(mundo.red), "el atlas comparte sala con la aventura");
         }
+    }
+
+    private static boolean[][] recorrer(MundoContinuo mundo, boolean permitirHierba) {
+        boolean[][] visto = new boolean[mundo.alto][mundo.ancho];
+        var cola = new java.util.ArrayDeque<java.awt.Point>();
+        cola.add(new java.awt.Point(18,12));
+        visto[12][18]=true;
+        int[][] pasos={{1,0},{-1,0},{0,1},{0,-1}};
+        while (!cola.isEmpty()) {
+            var p=cola.remove();
+            for (var d : pasos) {
+                int x=p.x+d[0], y=p.y+d[1];
+                if (!mundo.puedePisar(x,y,false) || visto[y][x]) continue;
+                if (!permitirHierba && mundo.hierbaDeRuta(x,y)) continue;
+                visto[y][x]=true;
+                if (mundo.eventoEn(x,y)==null) cola.add(new java.awt.Point(x,y));
+            }
+        }
+        return visto;
+    }
+
+    private static void comprobarRegion(MundoContinuo mundo, Jugador jugador) {
+        var seguro=recorrer(mundo,false);
+        var aPie=recorrer(mundo,true);
+        int puertas=0, rutas=0, total=0;
+        for (var t : mundo.tramos) {
+            int hierba=0;
+            jugador.guardarPosicionMapa(t.id(),999,999);
+            var inicio=mundo.inicio(jugador,t.id());
+            comprobar(seguro[inicio.y][inicio.x], "inicio inseguro "+t.nombre());
+            int x=t.x(), y=t.y()+12;
+            comprobar(seguro[y][x] && seguro[y][x+t.datos().ancho-1], "paso lateral "+t.nombre());
+            for (int cx=x+18;cx<x+t.datos().ancho;cx+=36) {
+                comprobar(seguro[t.y()][cx] && seguro[t.y()+47][cx], "paso vertical "+t.nombre());
+                mundo.registrar(jugador,cx,t.y());
+                comprobar(jugador.getUbicacion()==t.lugar() &&
+                        mundo.inicio(jugador,t.id()).equals(new java.awt.Point(cx,t.y())), "guardado "+t.nombre());
+            }
+            for (int j=t.y();j<t.y()+t.datos().alto;j++) for (int i=x;i<x+t.datos().ancho;i++) {
+                comprobar(mundo.en(i,j)==t, "tramos solapados");
+                if (mundo.eventoEn(i,j)!=null) {
+                    puertas++;
+                    comprobar(seguro[j][i] && seguro[j+1][i], "puerta inaccesible "+t.nombre());
+                }
+                if (mundo.hierbaDeRuta(i,j)) {
+                    comprobar(t.ruta() && mundo.puedePisar(i,j,false), "hierba bloqueada "+t.nombre());
+                    if (aPie[j][i]) hierba++;
+                }
+            }
+            if (t.ruta()) {
+                rutas++;
+                comprobar(hierba>=240, "poca hierba accesible en "+t.nombre()+" "+hierba);
+                total+=hierba;
+            }
+        }
+        comprobar(puertas==96 && rutas==11, "faltan lugares o puertas");
+        System.out.println(mundo.red+" - hierba accesible: "+total);
     }
 
     private static void comprobarCruces(MundoContinuo mundo, Jugador jugador) {
