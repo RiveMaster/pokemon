@@ -93,7 +93,7 @@ public final class ChatExploracion extends JPanel {
         if(texto!=null){
             RedLAN red=RedLAN.actual();
             if(red==null||!red.estaConectada())
-                escribir("Sistema: Conéctate primero a una partida LAN o VPN.");
+                escribir("Sistema: Conéctate primero a una partida LAN, por internet o VPN.");
             else red.enviarChat(texto);
         }
         cerrarEntrada();
