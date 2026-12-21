@@ -55,18 +55,21 @@ public final class MapasRegion2D {
         final CatalogoMapasGeneracionales.Mapa mapa;
         final ArteRegion2D.Paleta tema;
         final Random rnd;
+        final boolean villa;
         int cesped, oscuro, claro, camino, tallo, flores, agua, arena, roca, cueva,
                 arbol, arbol2, arbusto, columna, senal, lampara, puente, valla,
                 nieve, piedra, suelo;
         Estado(CatalogoMapasGeneracionales.Mapa mapa) {
             this.mapa=mapa;
+            villa=mapa.urbano() && VillaPublica.disponible();
             this.tema=ArteRegion2D.paleta(mapa.generacion().getNumero(), mapa.indice());
             this.rnd=new Random(mapa.semilla());
             for(int[] c:capas)Arrays.fill(c,-1);
         }
         int tile(String tipo,int variante,byte categoria){
             AtlasCorregido atlas = AtlasCorregido.actual();
-            BufferedImage sprite = atlas != null ? atlas.terreno(tipo,variante) : null;
+            BufferedImage sprite = villa ? VillaPublica.terreno(tipo,variante) : null;
+            if (sprite == null && atlas != null) sprite = atlas.terreno(tipo,variante);
             if (sprite == null) {
                 // Compatibilidad con instalaciones que aún no tengan el ZIP.
                 sprite = "CESPED".equals(tipo) ? null
@@ -325,7 +328,7 @@ public final class MapasRegion2D {
      * interacción, puerta ni ID guardado.
      */
     private static void aplicarCaminosConectados(Estado e) {
-        if (!CaminosUsuario.disponible()) return;
+        if (!e.villa && !CaminosUsuario.disponible()) return;
         int[][] tipo = new int[e.h][e.w];
         for(int y=0;y<e.h;y++)for(int x=0;x<e.w;x++) {
             int tile=e.capas[1][e.pos(x,y)];
@@ -333,17 +336,23 @@ public final class MapasRegion2D {
             tipo[y][x]= tile==e.camino || tile==e.suelo || tile==e.arena ? 1
                        : tile==e.piedra ? 2 : 0;
         }
+        // Une las aceras con la calle y prolonga el camino hasta el umbral.
+        if (e.villa) {
+            for (int[] fila : tipo) for (int x=0;x<fila.length;x++) if (fila[x]==2) fila[x]=1;
+            for (Puerta p : e.puertas) tipo[p.y()][p.x()]=1;
+        }
         int[] indices=new int[512];
         Arrays.fill(indices,-1);
         for(int y=0;y<e.h;y++)for(int x=0;x<e.w;x++) {
             int material=tipo[y][x];
             if(material==0)continue;
             int cardinal=mascaraCamino(tipo,x,y,material,false);
-            int diagonal=mascaraCamino(tipo,x,y,material,true);
+            int diagonal=e.villa ? 0 : mascaraCamino(tipo,x,y,material,true);
             int cache=(material==2?256:0)+(diagonal<<4)+cardinal;
             int tile=indices[cache];
             if(tile<0) {
-                BufferedImage imagen=CaminosUsuario.tile(material==2,cardinal,diagonal);
+                BufferedImage imagen=e.villa ? VillaPublica.camino(cardinal)
+                        : CaminosUsuario.tile(material==2,cardinal,diagonal);
                 if(imagen==null)continue;
                 tile=e.paleta.size();
                 e.paleta.add(imagen);
@@ -523,9 +532,9 @@ public final class MapasRegion2D {
 
     private static void edificio(Estado e,int x,int y,int w,int h,String clase,int variante) {
         AtlasCorregido atlas = AtlasCorregido.actual();
-        BufferedImage fachada = atlas != null
-                ? atlas.edificio(clase,w,h,variante+e.mapa.generacion().getNumero())
-                : null;
+        BufferedImage fachada = e.villa ? VillaPublica.edificio(clase,w,h,variante) : null;
+        if(fachada==null && atlas!=null)
+            fachada=atlas.edificio(clase,w,h,variante+e.mapa.generacion().getNumero());
         if(fachada==null) fachada=RecursosCC0.edificio(clase,w,h,
                 variante+e.mapa.generacion().getNumero());
         if(fachada==null)
@@ -540,7 +549,7 @@ public final class MapasRegion2D {
             boolean puerta=dy==h-1&&tx==cx;
             // El sprite corregido es más pequeño que el solar. Los tiles
             // totalmente transparentes no son muros invisibles.
-            if (atlas != null && !puerta) {
+            if ((atlas != null || e.villa) && !puerta) {
                 boolean visible=false;
                 for(int py=0;py<32 && !visible;py++)
                     for(int px=0;px<32;px++)
