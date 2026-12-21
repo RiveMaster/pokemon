@@ -114,6 +114,7 @@ public class Mapa {
         for (Zona z : zonas) zona(z);
         for (Pueblo p : pueblos) pueblo(p);
         RECORRIDO = List.copyOf(recorrido);
+        ExploradorMapa.invalidarMundos();
     }
 
     public static Zona zonaDe(Ubicacion u) {
@@ -148,22 +149,28 @@ public class Mapa {
 
     /** Bucle principal del juego. No termina: se sale desde el menú. */
     public static void jugar(Scanner sc, Jugador jugador) {
+        ExploradorMapa.invalidarMundos();
         while (true) {
-            Ubicacion actual = jugador.getUbicacion();
-            jugador.setUbicacion(actual); // por si viene de una partida vieja sin ubicación
-
-            Ubicacion destino;
-            if (actual == Ubicacion.VILLAVERDE) {
-                destino = Villaverde.mostrarMenu(sc, jugador);
-            } else if (ZONAS.containsKey(actual)) {
-                destino = Ruta.explorar(sc, jugador, ZONAS.get(actual));
-            } else if (PUEBLOS.containsKey(actual)) {
-                destino = Pueblo.visitar(sc, jugador, PUEBLOS.get(actual));
-            } else {
-                destino = Ubicacion.VILLAVERDE;
-            }
-            jugador.setUbicacion(destino);
+            jugador.setUbicacion(recorrer(sc, jugador, jugador.getUbicacion()));
         }
+    }
+
+    /** El lugar al detenerse decide el servicio, el encuentro o el menú. */
+    static Ubicacion recorrer(Scanner sc, Jugador jugador, Ubicacion inicio) {
+        if (!RECORRIDO.contains(inicio)) inicio = Ubicacion.VILLAVERDE;
+        jugador.setUbicacion(inicio);
+        Zona ruta = zonaDe(inicio);
+        if (ruta != null && !jugador.equipoVM()) {
+            jugador.curarEquipoTotal();
+            return ruta.getPuebloCercano();
+        }
+        ExploradorMapa.Resultado fin = ExploradorMapa.explorarCiudad(jugador, inicio);
+        Ubicacion actual = jugador.getUbicacion();
+        if (actual == Ubicacion.VILLAVERDE) return Villaverde.resolver(sc, jugador, fin);
+        if (ZONAS.containsKey(actual)) return Ruta.resolver(sc, jugador, zonaDe(actual), fin);
+        Pueblo pueblo = puebloDe(actual);
+        if (pueblo != null) return Pueblo.resolver(sc, jugador, pueblo, fin);
+        return Ubicacion.VILLAVERDE;
     }
 
     /** Muestra las opciones numeradas y ejecuta la elegida. Null si no cambia de lugar o es inválida. */

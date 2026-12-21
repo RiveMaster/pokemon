@@ -14,6 +14,21 @@ public final class GeneracionesMapasSmokeTest {
     private GeneracionesMapasSmokeTest() { }
 
     public static void main(String[] args) {
+        if (java.nio.file.Files.isRegularFile(java.nio.file.Path.of("Tiles","VillaPublica.png"))
+                && !AtlasCorregido.instalado()) {
+            assert VillaPublica.disponible();
+            var escena = MapasRegion2D.generar(CatalogoMapasGeneracionales.obtener(Generacion.GEN1,0),
+                    Ubicacion.VILLAVERDE);
+            for (var puerta : escena.puertas) {
+                int i = puerta.y()*escena.ancho+puerta.x();
+                assert escena.capas[1][i]>=0 : "Camino sin umbral";
+                assert !escena.colisiones[i] && !escena.colisiones[i+escena.ancho];
+                assert escena.capas[2][i]>=0 : "Falta la fachada";
+            }
+            BufferedImage vista = ExportadorMapasGeneracionales.pintar(escena);
+            for (int y=0;y<vista.getHeight();y++) for (int x=0;x<vista.getWidth();x++)
+                assert (vista.getRGB(x,y)>>>24)==255 : "Hueco transparente en Villaverde";
+        }
         Set<String> ids=new HashSet<>();
         Set<Long> huellas=new HashSet<>();
         int generados=0;

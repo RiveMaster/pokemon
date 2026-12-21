@@ -45,63 +45,63 @@ public final class ExploradorMapa {
     private static final int TIPO_NORMAL = 0;
     private static final int TIPO_BLOQUEO = 1;
     private static final int TIPO_HIERBA = 2;
-    private static final int TIPO_AGUA = 3;
+    static final int TIPO_AGUA = 3;
     private static final Random AZAR = new Random();
 
     private ExploradorMapa() { }
 
-    /** Resultado de una sesión de exploración. El combate se ejecuta fuera del EDT. */
-    public static final class Resultado {
-        private final boolean encuentro;
-        private final int x;
-        private final int y;
-        private final Ubicacion destino;
-        private final int entradaX, entradaY;
-        private final String evento;
-        private Resultado(boolean encuentro, int x, int y) { this(encuentro, x, y, null, -1, -1, null); }
-        private Resultado(boolean encuentro, int x, int y, Ubicacion destino, int entradaX, int entradaY) {
-            this(encuentro, x, y, destino, entradaX, entradaY, null);
+    private static MundoContinuo aventura, atlas;
+    private static Generacion generacionAventura, generacionAtlas;
+    private static AtlasCorregido recursos;
+
+    static synchronized void invalidarMundos() {
+        aventura = atlas = null;
+    }
+
+    private static synchronized MundoContinuo mundo(Generacion gen, boolean regional) {
+        AtlasCorregido actual = AtlasCorregido.actual();
+        if (actual != recursos) {
+            invalidarMundos();
+            recursos = actual;
         }
-        private Resultado(boolean encuentro, int x, int y, Ubicacion destino, int entradaX, int entradaY, String evento) {
-            this.encuentro = encuentro; this.x = x; this.y = y;
-            this.destino = destino; this.entradaX = entradaX; this.entradaY = entradaY;
-            this.evento = evento;
+        if (regional) {
+            if (atlas == null || generacionAtlas != gen) {
+                atlas = MundoContinuo.atlas(gen);
+                generacionAtlas = gen;
+            }
+            return atlas;
         }
+        if (aventura == null || generacionAventura != gen) {
+            aventura = MundoContinuo.aventura(gen);
+            generacionAventura = gen;
+        }
+        return aventura;
+    }
+
+    public record Resultado(boolean encuentro, int x, int y, String evento,
+                            CatalogoMapasGeneracionales.Mapa region) {
+        Resultado(boolean encuentro, int x, int y) { this(encuentro,x,y,null,null); }
         public boolean huboEncuentro() { return encuentro; }
         public int getX() { return x; }
         public int getY() { return y; }
-        public Ubicacion getDestino() { return destino; }
-        /** Servicio o casa en cuya puerta ha entrado el jugador; null si solo exploró. */
         public String getEvento() { return evento; }
     }
 
-    /**
-     * Abre el mapa y espera a que el jugador lo cierre o encuentre un Pokémon.
-     * El método se invoca desde el hilo principal de la aventura, nunca desde Swing.
-     */
     public static Resultado explorar(Jugador jugador, Zona zona) {
         if (zona == null) return new Resultado(false, 0, 0);
-        return explorarArea(jugador, zona.getUbicacion(), zona, true);
+        return explorarCiudad(jugador,zona.getUbicacion());
     }
 
-    /** Explora un pueblo o ciudad sin encuentros salvajes. */
     public static Resultado explorarCiudad(Jugador jugador, Ubicacion ubicacion) {
-        return explorarArea(jugador, ubicacion, null, false);
+        return explorarArea(jugador, ubicacion, null);
     }
 
-    /** Abre uno de los cien mapas del atlas sin alterar la ubicación principal. */
     public static Resultado explorarMapaRegional(Jugador jugador, CatalogoMapasGeneracionales.Mapa regional) {
         if (jugador == null || regional == null) return new Resultado(false, 0, 0);
-        return explorarArea(jugador, jugador.getUbicacion(), null, false, regional);
+        return explorarArea(jugador, jugador.getUbicacion(), regional);
     }
 
     private static Resultado explorarArea(Jugador jugador, Ubicacion ubicacion,
-                                           Zona zona, boolean permitirEncuentros) {
-        return explorarArea(jugador, ubicacion, zona, permitirEncuentros, null);
-    }
-
-    private static Resultado explorarArea(Jugador jugador, Ubicacion ubicacion,
-                                           Zona zona, boolean permitirEncuentros,
                                            CatalogoMapasGeneracionales.Mapa regional) {
         if (jugador == null || ubicacion == null) return new Resultado(false, 0, 0);
         if (GraphicsEnvironment.isHeadless()) {
@@ -113,19 +113,14 @@ public final class ExploradorMapa {
         }
 
         String mapaId = regional == null ? ubicacion.name() : regional.id();
-        String titulo = regional != null
-                ? regional.generacion().getRegion() + " · " + regional.nombre()
-                : zona == null ? ubicacion.getNombre() : zona.getNombre();
-        MapaDatos mapa = regional == null ? cargarMapa(ubicacion, jugador.getGeneracion())
-                : convertir(MapasRegion2D.generar(regional));
-        int[] guardada = jugador.getPosicionMapa(mapaId);
-        Point inicio = buscarInicio(mapa, guardada, jugador.puedeNavegarAgua());
+        MundoContinuo mapa = mundo(jugador.getGeneracion(), regional != null);
+        Point inicio = mapa.inicio(jugador, mapaId);
+        mapa.registrar(jugador, inicio.x, inicio.y);
         SpriteJugador2D jugadorSprite = SpriteJugador2D.cargar();
 
         CountDownLatch fin = new CountDownLatch(1);
         AtomicReference<Resultado> resultado = new AtomicReference<>();
-        SwingUtilities.invokeLater(() -> abrirVentana(jugador, titulo, zona, permitirEncuentros,
-                mapaId, mapa, jugadorSprite, inicio, resultado, fin));
+        SwingUtilities.invokeLater(() -> abrirVentana(jugador, mapa, jugadorSprite, inicio, resultado, fin));
 
         try {
             fin.await();
@@ -136,19 +131,16 @@ public final class ExploradorMapa {
 
         Resultado salida = resultado.get();
         if (salida == null) salida = new Resultado(false, inicio.x, inicio.y);
-        jugador.guardarPosicionMapa(mapaId, salida.x, salida.y);
-        if (salida.destino != null) {
-            jugador.guardarPosicionMapa(salida.destino.name(), salida.entradaX, salida.entradaY);
-            System.out.println("Has llegado a " + salida.destino.getNombre() + ".");
-        }
-        return salida;
+        mapa.registrar(jugador, salida.x, salida.y);
+        var tramo = mapa.en(salida.x,salida.y);
+        return new Resultado(salida.encuentro, salida.x-tramo.x(), salida.y-tramo.y(),
+                salida.evento, tramo.region());
     }
 
-    private static void abrirVentana(Jugador jugador, String titulo, Zona zona, boolean permitirEncuentros,
-                                     String mapaId, MapaDatos mapa, SpriteJugador2D jugadorSprite, Point inicio,
-                                     AtomicReference<Resultado> resultado, CountDownLatch fin) {
-        JFrame ventana = new JFrame("Pokémon — " + titulo);
-        ventana.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    private static void abrirVentana(Jugador jugador, MundoContinuo mapa, SpriteJugador2D jugadorSprite,
+                                     Point inicio, AtomicReference<Resultado> resultado, CountDownLatch fin) {
+        JFrame ventana = new JFrame("Pokémon — " + jugador.getGeneracion().etiqueta());
+        ventana.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         ventana.setLayout(new BorderLayout());
 
         JLabel estado = new JLabel();
@@ -163,7 +155,7 @@ public final class ExploradorMapa {
         ayuda.setBorder(BorderFactory.createEmptyBorder(5, 4, 8, 4));
 
         MapaCanvas lienzo = new MapaCanvas(mapa, jugadorSprite, inicio.x, inicio.y,
-                identificadorRed(mapaId, jugador));
+                mapa.red);
         JScrollPane desplazamiento = new JScrollPane(lienzo);
         desplazamiento.getViewport().setBackground(new Color(30, 35, 35));
         ventana.add(estado, BorderLayout.NORTH);
@@ -191,11 +183,11 @@ public final class ExploradorMapa {
             b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
         controles.add(cruceta, BorderLayout.CENTER);
-        if (mapa.resolucion == 32) {
+        {
             JPanel zoomControles = new JPanel(new GridLayout(3,1,3,3));
             JButton ampliar = new JButton("Zoom +");
             JButton reducir = new JButton("Zoom −");
-            JButton compacto = new JButton("Ver todo");
+            JButton compacto = new JButton("Vista amplia");
             ampliar.addActionListener(e -> {
                 lienzo.ajustarZoomRegional(1);
                 centrarVista(desplazamiento,lienzo);
@@ -226,6 +218,7 @@ public final class ExploradorMapa {
         ventana.add(controles, BorderLayout.SOUTH);
 
         Runnable cerrar = () -> {
+            if (lienzo.estaMoviendo()) { lienzo.salirTrasPaso = true; return; }
             lienzo.detenerTodo();
             MapaCanvas.Posicion p = lienzo.getPosicion();
             resultado.compareAndSet(null, new Resultado(false, p.x, p.y));
@@ -233,18 +226,18 @@ public final class ExploradorMapa {
             ventana.dispose();
         };
 
-        actualizarEstado(estado, jugador, lienzo, mapa, mapaId);
+        actualizarEstado(estado, jugador, lienzo, mapa);
         RedLAN redInicial = RedLAN.actual();
         if (redInicial != null && redInicial.estaConectada())
-            redInicial.publicarPosicion(identificadorRed(mapaId, jugador), inicio.x, inicio.y);
-        instalarMovimiento(ventana, jugador, zona, permitirEncuentros, mapa, lienzo, estado, mapaId,
-                resultado, fin, cerrar, chat);
+            redInicial.publicarPosicion(mapa.red, inicio.x, inicio.y);
+        instalarMovimiento(jugador, mapa, lienzo, estado, resultado, cerrar, chat);
         configurarBotonMovimiento(arriba, lienzo, "arriba");
         configurarBotonMovimiento(izquierda, lienzo, "izquierda");
         configurarBotonMovimiento(abajo, lienzo, "abajo");
         configurarBotonMovimiento(derecha, lienzo, "derecha");
 
         ventana.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent e) { cerrar.run(); }
             @Override public void windowClosed(WindowEvent e) {
                 lienzo.detenerTodo();
                 MapaCanvas.Posicion p = lienzo.getPosicion();
@@ -293,10 +286,8 @@ public final class ExploradorMapa {
                         java.awt.event.ActionEvent.ACTION_PERFORMED, accion));
     }
 
-    private static void instalarMovimiento(JFrame ventana, Jugador jugador, Zona zona, boolean permitirEncuentros,
-                                           MapaDatos mapa, MapaCanvas lienzo, JLabel estado, String mapaId,
-                                           AtomicReference<Resultado> resultado, CountDownLatch fin,
-                                           Runnable cerrar, ChatExploracion chat) {
+    static void instalarMovimiento(Jugador jugador, MundoContinuo mapa, MapaCanvas lienzo, JLabel estado,
+                                   AtomicReference<Resultado> resultado, Runnable cerrar, ChatExploracion chat) {
         InputMap entradas = lienzo.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap acciones = lienzo.getActionMap();
 
@@ -309,7 +300,12 @@ public final class ExploradorMapa {
         entradas.put(KeyStroke.getKeyStroke("DOWN"), "abajo");
         entradas.put(KeyStroke.getKeyStroke("RIGHT"), "derecha");
         entradas.put(KeyStroke.getKeyStroke("ESCAPE"), "salir");
-        if (mapa.resolucion == 32) {
+        // Evita que JScrollPane desplace la cámara en vez de mover al jugador.
+        for (String flecha : List.of("UP","DOWN","LEFT","RIGHT")) {
+            KeyStroke tecla = KeyStroke.getKeyStroke(flecha);
+            lienzo.getInputMap(JComponent.WHEN_FOCUSED).put(tecla, entradas.get(tecla));
+        }
+        {
             entradas.put(KeyStroke.getKeyStroke("PLUS"), "zoom_mas");
             entradas.put(KeyStroke.getKeyStroke("EQUALS"), "zoom_mas");
             entradas.put(KeyStroke.getKeyStroke("MINUS"), "zoom_menos");
@@ -345,34 +341,13 @@ public final class ExploradorMapa {
         class Movimiento {
             void avanzar(int dx, int dy) {
                 // WASD, flechas y Esc se reservan al campo de texto al pulsar T.
-                if (chat.estaEscribiendo() || lienzo.estaMoviendo()) return;
+                if (resultado.get()!=null || chat.estaEscribiendo() || lienzo.estaMoviendo()) return;
                 lienzo.mirar(dx, dy);
                 MapaCanvas.Posicion p = lienzo.getPosicion();
                 int nx = p.x + dx, ny = p.y + dy;
-                int centroY = mapa.alto / 2;
-                // Las salidas de cada zona están en el centro de los laterales.
-                if ((nx < 0 || nx >= mapa.ancho) && Math.abs(ny - centroY) <= 1) {
-                    Ubicacion destino = vecinoHorizontal(mapaId, dx);
-                    if (destino != null) {
-                        MapaDatos mapaDestino = cargarMapa(destino, jugador.getGeneracion());
-                        int entradaX = dx < 0 ? Math.max(1, mapaDestino.ancho - 2) : 1;
-                        int entradaY = mapaDestino.alto / 2;
-                        resultado.set(new Resultado(false, p.x, p.y, destino, entradaX, entradaY));
-                        fin.countDown(); ventana.dispose(); return;
-                    }
-                }
-                if (nx < 0 || ny < 0 || nx >= mapa.ancho || ny >= mapa.alto) {
-                    estado.setText("Has llegado al límite del mapa. La salida está en el centro del lateral.");
+                if (!mapa.dentro(nx,ny)) {
+                    estado.setText("Has llegado al límite del mundo.");
                     return;
-                }
-                if ((nx == 0 || nx == mapa.ancho - 1) && Math.abs(ny - centroY) <= 1) {
-                    Ubicacion destino = vecinoHorizontal(mapaId, dx);
-                    if (destino != null) {
-                        MapaDatos mapaDestino = cargarMapa(destino, jugador.getGeneracion());
-                        int entradaX = dx < 0 ? Math.max(1, mapaDestino.ancho - 2) : 1;
-                        resultado.set(new Resultado(false, p.x, p.y, destino, entradaX, mapaDestino.alto / 2));
-                        fin.countDown(); ventana.dispose(); return;
-                    }
                 }
                 boolean puedeNavegar = jugador.puedeNavegarAgua();
                 if (mapa.esAgua(nx, ny) && !puedeNavegar) {
@@ -385,27 +360,27 @@ public final class ExploradorMapa {
                 }
 
                 String evento = mapa.eventoEn(nx, ny);
-                boolean hayEncuentro = permitirEncuentros && zona != null && mapa.esHierba(nx, ny)
+                boolean hayEncuentro = mapa.hierbaDeRuta(nx, ny)
                         && AZAR.nextInt(100) < 16;
                 // La puerta y el encuentro se activan al terminar el paso: así la animación
                 // de caminar sigue siendo visible antes de cambiar de pantalla.
+                int destinoX = evento == null ? nx : p.x;
+                int destinoY = evento == null ? ny : p.y;
+                mapa.registrar(jugador,destinoX,destinoY);
                 RedLAN red = RedLAN.actual();
                 if (red != null && red.estaConectada())
-                    red.publicarPosicion(identificadorRed(mapaId, jugador), nx, ny);
+                    red.publicarPosicion(mapa.red, destinoX, destinoY);
                 lienzo.caminar(nx, ny, dx, dy, () -> {
                     if (evento != null) {
                         // Al volver al exterior se conserva la casilla anterior a la puerta.
-                        resultado.set(new Resultado(false, p.x, p.y, null, -1, -1, evento));
+                        resultado.set(new Resultado(false, p.x, p.y, evento, null));
                     } else if (hayEncuentro) {
                         resultado.set(new Resultado(true, nx, ny));
                         estado.setText("¡Algo se mueve entre la hierba!");
                     }
-                    if (evento != null || hayEncuentro) {
-                        fin.countDown();
-                        ventana.dispose();
-                    }
+                    if (evento != null || hayEncuentro || lienzo.salirTrasPaso) cerrar.run();
                 });
-                actualizarEstado(estado, jugador, lienzo, mapa, mapaId);
+                actualizarEstado(estado, jugador, lienzo, mapa);
             }
         }
         Movimiento movimiento = new Movimiento();
@@ -424,26 +399,12 @@ public final class ExploradorMapa {
         });
     }
 
-    /** No mezcla jugadores de generaciones distintas aunque compartan ciudad. */
-    private static String identificadorRed(String mapaId, Jugador jugador) {
-        if (mapaId.startsWith("REGION_")) return mapaId;
-        return mapaId + ":GEN" + jugador.getGeneracion().getNumero();
-    }
-
-    private static Ubicacion vecinoHorizontal(String mapaId, int dx) {
-        Ubicacion actual;
-        try { actual = Ubicacion.valueOf(mapaId); } catch (IllegalArgumentException ex) { return null; }
-        List<Ubicacion> recorrido = Mapa.getRecorrido();
-        int indice = recorrido.indexOf(actual);
-        int vecino = indice + (dx < 0 ? -1 : 1);
-        return indice < 0 || vecino < 0 || vecino >= recorrido.size() ? null : recorrido.get(vecino);
-    }
-
-    private static void actualizarEstado(JLabel etiqueta, Jugador jugador, MapaCanvas lienzo,
-                                         MapaDatos mapa, String mapaId) {
+    private static void actualizarEstado(JLabel etiqueta, Jugador jugador,
+                                         MapaCanvas lienzo, MundoContinuo mapa) {
         MapaCanvas.Posicion p = lienzo.getPosicion();
-        String agua = jugador.puedeNavegarAgua() ? "Puedes cruzar agua con tu equipo." : "No puedes cruzar agua todavía.";
-        etiqueta.setText("  " + mapaId + "  ·  Posición: " + (p.x + 1) + ", " + (p.y + 1)
+        var tramo = mapa.en(p.x,p.y);
+        String agua = jugador.puedeNavegarAgua() ? "Puedes cruzar agua." : "No puedes cruzar agua todavía.";
+        etiqueta.setText("  " + tramo.nombre() + "  ·  Posición global " + (p.x + 1) + ", " + (p.y + 1)
                 + "  ·  " + agua);
     }
 
@@ -459,7 +420,7 @@ public final class ExploradorMapa {
         vista.setViewPosition(new Point(Math.max(0, Math.min(maxX, px)), Math.max(0, Math.min(maxY, py))));
     }
 
-    private static Point buscarInicio(MapaDatos mapa, int[] guardada, boolean puedeNavegarAgua) {
+    static Point buscarInicio(MapaDatos mapa, int[] guardada, boolean puedeNavegarAgua) {
         if (guardada != null && guardada.length == 2
                 && mapa.dentro(guardada[0], guardada[1])
                 && mapa.puedePisar(guardada[0], guardada[1], puedeNavegarAgua)) {
@@ -478,11 +439,7 @@ public final class ExploradorMapa {
         return new Point(0, 0);
     }
 
-    private static MapaDatos cargarMapa(Ubicacion ubicacion) {
-        return cargarMapa(ubicacion, Generacion.GEN1);
-    }
-
-    private static MapaDatos cargarMapa(Ubicacion ubicacion, Generacion generacion) {
+    static MapaDatos cargarMapa(Ubicacion ubicacion, Generacion generacion, boolean oeste, boolean este) {
         for (Path candidato : rutasMapa(ubicacion)) {
             if (!Files.isRegularFile(candidato)) continue;
             try {
@@ -494,12 +451,13 @@ public final class ExploradorMapa {
         int indice = ubicacion == Ubicacion.VILLAVERDE ? 0
                 : Mapa.puebloDe(ubicacion) != null ? 6
                 : 1 + Math.floorMod(ubicacion.ordinal(), 9);
+        if (indice == 6 && Mapa.zonaDe(ubicacion) != null) indice = 1;
         CatalogoMapasGeneracionales.Mapa tema =
                 CatalogoMapasGeneracionales.obtener(generacion, indice);
-        return convertir(MapasRegion2D.generar(tema, ubicacion));
+        return convertir(MapasRegion2D.generar(tema, ubicacion, oeste, este));
     }
 
-    private static MapaDatos convertir(MapasRegion2D.Resultado generado) {
+    static MapaDatos convertir(MapasRegion2D.Resultado generado) {
         List<EntradaEdificio> puertas = new ArrayList<>();
         for (MapasRegion2D.Puerta p : generado.puertas)
             puertas.add(new EntradaEdificio(p.x(), p.y(), p.servicio()));
@@ -1007,7 +965,7 @@ public final class ExploradorMapa {
         }
     }
 
-    private static final class MapaDatos {
+    static final class MapaDatos {
         final int ancho, alto;
         final BufferedImage[] tiles;
         /** Píxeles originales por casilla, 16 clásicos o 32 regionales. */
@@ -1154,24 +1112,74 @@ public final class ExploradorMapa {
         }
     }
 
+    /** Dibuja únicamente las celdas que corta la cámara, sin rasterizar todo el mundo. */
+    static void pintarTerreno(Graphics2D destino, MundoContinuo mundo, int tam, int faseAgua, boolean animar) {
+        Rectangle vista = destino.getClipBounds();
+        if (vista == null) vista = new Rectangle(0,0,mundo.ancho*tam,mundo.alto*tam);
+        for (var tramo : mundo.tramos) {
+            MapaDatos mapa = tramo.datos();
+            int origenX = tramo.x()*tam, origenY = tramo.y()*tam;
+            Rectangle recorte = vista.intersection(new Rectangle(origenX,origenY,mapa.ancho*tam,mapa.alto*tam));
+            if (recorte.isEmpty()) continue;
+            Graphics2D g = (Graphics2D) destino.create(origenX,origenY,mapa.ancho*tam,mapa.alto*tam);
+            int x0=(recorte.x-origenX)/tam, y0=(recorte.y-origenY)/tam;
+            int x1=(recorte.x-origenX+recorte.width+tam-1)/tam;
+            int y1=(recorte.y-origenY+recorte.height+tam-1)/tam;
+            for (int capa = 0; capa < mapa.capas.length; capa++) {
+                for (int fila=y0; fila<y1; fila++) for (int col=x0; col<x1; col++) {
+                    int i = fila*mapa.ancho+col;
+                    int tile = mapa.capas[capa][i];
+                    if (tile < 0 || tile >= mapa.tiles.length || mapa.tiles[tile] == null) continue;
+                    g.drawImage(mapa.tiles[tile], col*tam, fila*tam, tam, tam, null);
+                }
+                for (Colocacion p : mapa.colocaciones) {
+                    if (p.capa != capa || p.objeto < 0 || p.objeto >= mapa.objetos.size()) continue;
+                    ObjetoMapa o = mapa.objetos.get(p.objeto);
+                    if (p.x>=x1 || p.y>=y1 || p.x+o.ancho<=x0 || p.y+o.alto<=y0) continue;
+                    for (int oy = 0; oy < o.alto; oy++) for (int ox = 0; ox < o.ancho; ox++) {
+                        int pos = oy * o.ancho + ox;
+                        int tile = pos < o.celdas.length ? o.celdas[pos] : -1;
+                        if (tile < 0 || tile >= mapa.tiles.length || mapa.tiles[tile] == null) continue;
+                        g.drawImage(mapa.tiles[tile], (p.x + ox) * tam, (p.y + oy) * tam, tam, tam, null);
+                    }
+                }
+            }
+            // Brillos de agua en cuatro fases, a la misma cuadrícula que los tiles.
+            if (animar) {
+                g.setColor(new Color(230, 249, 255, 105));
+                for (int iy=y0; iy<y1; iy++) for (int ix=x0; ix<x1; ix++) {
+                    if (!mapa.esAgua(ix, iy)) continue;
+                    int escala = Math.max(1, tam / mapa.resolucion);
+                    int desplazamiento = Math.floorMod(ix * 3 + iy + faseAgua * 4,
+                            mapa.resolucion - 7);
+                    int px = ix * tam + desplazamiento * escala;
+                    int py = iy * tam + (3 + Math.floorMod(iy + faseAgua, 7)) * escala;
+                    g.fillRect(px, py, 6 * escala, escala);
+                    g.fillRect(px + 2 * escala, py + 4 * escala, 4 * escala, escala);
+                }
+            }
+            g.dispose();
+        }
+    }
+
     /** Mantiene las coordenadas lógicas en tiles y las visuales entre casillas. */
-    private static final class MapaCanvas extends JPanel {
-        private final MapaDatos mapa;
+    static final class MapaCanvas extends JPanel {
+        private final MundoContinuo mapa;
         private final SpriteJugador2D sprite;
         private int jugadorX, jugadorY;
         private double pantallaX, pantallaY;
         private int direccion = SpriteJugador2D.FRENTE;
         private int pasoSecuencia;
         private int fotogramaPaso;
-        private boolean moviendo;
+        private boolean moviendo, salirTrasPaso;
         private Timer pasoTimer;
         private Timer ambienteTimer;
         private final Timer redTimer;
         private final String mapaId;
         private int faseAgua;
-        private int zoomRegional = 0; // Compacto: mapa completo visible en pantallas habituales.
+        private int zoomRegional = 1; // 32 px por casilla al iniciar.
 
-        MapaCanvas(MapaDatos mapa, SpriteJugador2D sprite, int x, int y, String mapaId) {
+        MapaCanvas(MundoContinuo mapa, SpriteJugador2D sprite, int x, int y, String mapaId) {
             this.mapaId = mapaId;
             redTimer = new Timer(200, e -> {
                 RedLAN red = RedLAN.actual();
@@ -1190,11 +1198,7 @@ public final class ExploradorMapa {
             setPreferredSize(new Dimension(mapa.ancho * escalaCasilla(),
                     mapa.alto * escalaCasilla()));
             setFocusable(true);
-            boolean agua = false;
-            for (int iy = 0; iy < mapa.alto && !agua; iy++)
-                for (int ix = 0; ix < mapa.ancho; ix++)
-                    if (mapa.esAgua(ix, iy)) { agua = true; break; }
-            if (agua) {
+            if (mapa.agua) {
                 ambienteTimer = new Timer(255, e -> {
                     faseAgua = (faseAgua + 1) % 4;
                     repaint();
@@ -1203,13 +1207,12 @@ public final class ExploradorMapa {
             }
         }
 
-        /** Los mapas regionales usan x4 por defecto; se permite ajustar a x2..x5. */
+        /** Una sola escala evita saltos entre mapas de 16 y 32 píxeles. */
         int escalaCasilla() {
-            return pixelesPorCasilla(mapa.resolucion, zoomRegional);
+            return pixelesPorCasilla(32, zoomRegional);
         }
 
         void ajustarZoomRegional(int delta) {
-            if (mapa.resolucion != 32) return;
             int siguiente = Math.max(0, Math.min(ZOOM_REGION_PX.length - 1, zoomRegional + delta));
             if (zoomRegional == siguiente) return;
             zoomRegional = siguiente;
@@ -1283,38 +1286,7 @@ public final class ExploradorMapa {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             int tam = escalaCasilla();
-            for (int capa = 0; capa < mapa.capas.length; capa++) {
-                for (int i = 0; i < mapa.ancho * mapa.alto; i++) {
-                    int tile = mapa.capas[capa][i];
-                    if (tile < 0 || tile >= mapa.tiles.length || mapa.tiles[tile] == null) continue;
-                    g.drawImage(mapa.tiles[tile], (i % mapa.ancho) * tam,
-                            (i / mapa.ancho) * tam, tam, tam, null);
-                }
-                for (Colocacion p : mapa.colocaciones) {
-                    if (p.capa != capa || p.objeto < 0 || p.objeto >= mapa.objetos.size()) continue;
-                    ObjetoMapa o = mapa.objetos.get(p.objeto);
-                    for (int oy = 0; oy < o.alto; oy++) for (int ox = 0; ox < o.ancho; ox++) {
-                        int pos = oy * o.ancho + ox;
-                        int tile = pos < o.celdas.length ? o.celdas[pos] : -1;
-                        if (tile < 0 || tile >= mapa.tiles.length || mapa.tiles[tile] == null) continue;
-                        g.drawImage(mapa.tiles[tile], (p.x + ox) * tam, (p.y + oy) * tam, tam, tam, null);
-                    }
-                }
-            }
-            // Brillos de agua en cuatro fases, a la misma cuadrícula que los tiles.
-            if (ambienteTimer != null) {
-                g.setColor(new Color(230, 249, 255, 105));
-                for (int iy = 0; iy < mapa.alto; iy++) for (int ix = 0; ix < mapa.ancho; ix++) {
-                    if (!mapa.esAgua(ix, iy)) continue;
-                    int escala = Math.max(1, tam / mapa.resolucion);
-                    int desplazamiento = Math.floorMod(ix * 3 + iy + faseAgua * 4,
-                            mapa.resolucion - 7);
-                    int px = ix * tam + desplazamiento * escala;
-                    int py = iy * tam + (3 + Math.floorMod(iy + faseAgua, 7)) * escala;
-                    g.fillRect(px, py, 6 * escala, escala);
-                    g.fillRect(px + 2 * escala, py + 4 * escala, 4 * escala, escala);
-                }
-            }
+            pintarTerreno(g, mapa, tam, faseAgua, ambienteTimer != null);
             int x = (int) Math.round(pantallaX * tam);
             int y = (int) Math.round(pantallaY * tam);
             // Sombra corta y discreta bajo los pies, hecha con píxeles escalados.
@@ -1328,7 +1300,7 @@ public final class ExploradorMapa {
                 for (RedLAN.JugadorRemoto remoto : red.jugadoresEn(mapaId)) {
                     if (!mapa.dentro(remoto.x, remoto.y)) continue;
                     int rx = remoto.x * tam, ry = remoto.y * tam;
-                    if (mapa.resolucion == ArteRegion2D.PIXELES) {
+                    if (mapa.en(remoto.x,remoto.y).datos().resolucion == ArteRegion2D.PIXELES) {
                         g.drawImage(EntrenadorRegion2D.fotograma(SpriteJugador2D.FRENTE, 0),
                                 rx, ry - tam / 2, tam, tam * 3 / 2, null);
                     } else {
@@ -1348,7 +1320,7 @@ public final class ExploradorMapa {
                     g.drawString(nombre, rx + tam / 2 - m.stringWidth(nombre) / 2, nombreY - 2);
                 }
             }
-            if (mapa.resolucion == ArteRegion2D.PIXELES) {
+            if (mapa.en(jugadorX,jugadorY).datos().resolucion == ArteRegion2D.PIXELES) {
                 // Sprite original de 32x48, con los pies alineados con la casilla.
                 BufferedImage fotograma = EntrenadorRegion2D.fotograma(direccion,
                         moviendo ? fotogramaPaso : 0);
