@@ -66,7 +66,8 @@ public class Pueblo {
             ExploradorMapa.Resultado exploracion = ExploradorMapa.explorarCiudad(jugador, p.ubicacion);
             if (exploracion.getDestino() != null) return exploracion.getDestino();
             if (exploracion.getEvento() != null) {
-                atenderEdificio(sc, jugador, p, exploracion.getEvento());
+                VisitaInterior.entrar(sc, jugador, exploracion.getEvento(),
+                        () -> atenderEdificio(sc, jugador, p, exploracion.getEvento()));
                 continue; // vuelve a la misma calle frente a la puerta
             }
             List<Mapa.Opcion> opciones = new ArrayList<>();

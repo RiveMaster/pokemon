@@ -36,7 +36,8 @@ public final class AtlasRegional {
                 ExploradorMapa.Resultado resultado =
                         ExploradorMapa.explorarMapaRegional(jugador, mapa);
                 if (resultado.getEvento() == null) break;
-                atenderEdificio(sc, jugador, mapa, resultado.getEvento());
+                VisitaInterior.entrar(sc, jugador, resultado.getEvento(),
+                        () -> atenderEdificio(sc, jugador, mapa, resultado.getEvento()));
             }
         }
     }

@@ -6,7 +6,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Valida tres interiores y carga única de recursos del usuario sin ventanas. */
+/** Valida los interiores y carga única de recursos del usuario sin ventanas. */
 public final class AtlasUsuarioFase2SmokeTest {
     private AtlasUsuarioFase2SmokeTest(){}
 
@@ -22,6 +22,9 @@ public final class AtlasUsuarioFase2SmokeTest {
             assert sprite.getWidth()>0 && sprite.getHeight()>0;
         }
 
+        assert VisitaInterior.tipo("CENTRO_POKÉMON")==InterioresAtlasUsuario.Tipo.CENTRO_POKEMON;
+        assert VisitaInterior.tipo("CASA_MAMA")==InterioresAtlasUsuario.Tipo.CASA;
+        assert VisitaInterior.tipo("CASINO")==null;
         for(InterioresAtlasUsuario.Tipo tipo:InterioresAtlasUsuario.Tipo.values()){
             InterioresAtlasUsuario.Interior m=InterioresAtlasUsuario.generar(tipo,atlas);
             assert m.puertaX()==9 && m.puertaY()==12;
@@ -32,6 +35,10 @@ public final class AtlasUsuarioFase2SmokeTest {
             assert m.salidaAlcanzable(): "Salida inaccesible de "+tipo;
             assert !m.muebles().isEmpty();
             boolean[][] alcanzables=explorar(m);
+            assert VisitaInterior.tipo(tipo.name())==tipo;
+            BufferedImage sala=ArteInterior.dibujar(m);
+            assert sala.getWidth()==288 && sala.getHeight()==208;
+            Set<VisitaInterior.Accion> acciones=new HashSet<>();
             int cnt=0;
             for(InterioresAtlasUsuario.Mueble mueble:m.muebles()){
                 BufferedImage sprite=atlas.spriteInterior(mueble.sprite());
@@ -42,15 +49,23 @@ public final class AtlasUsuarioFase2SmokeTest {
                         for(int[] d:new int[][]{{0,1},{1,0},{0,-1},{-1,0}}){
                             int tx=x+d[0],ty=y+d[1];
                             if(tx>=0&&ty>=0&&tx<18&&ty<13&&alcanzables[ty][tx]
-                                    &&m.interactuar(tx,ty)!=null)visto=true;
+                                    && m.muebleCercano(tx,ty)==mueble){
+                                visto=true;
+                                acciones.add(VisitaInterior.accion(tipo,mueble.sprite()));
+                            }
                         }
                 assert visto:"Mueble no accesible desde entrada en "+tipo+": "+mueble.sprite();
                 cnt++;
             }
+            assert acciones.contains(VisitaInterior.Accion.SERVICIO): tipo;
+            if(tipo==InterioresAtlasUsuario.Tipo.CENTRO_POKEMON){
+                assert acciones.contains(VisitaInterior.Accion.PC);
+                assert acciones.contains(VisitaInterior.Accion.CURAR);
+            }
             assert cnt>=3:"Hay que decorar el interior";
             System.out.println(tipo+": "+cnt+" muebles accesibles y entrada/salida OK");
         }
-        System.out.println("AtlasUsuarioFase2SmokeTest: 22 sprites y 3 interiores 100% atlas OK");
+        System.out.println("AtlasUsuarioFase2SmokeTest: 22 recortes y 4 interiores jugables OK");
     }
 
     private static boolean[][] explorar(InterioresAtlasUsuario.Interior m){

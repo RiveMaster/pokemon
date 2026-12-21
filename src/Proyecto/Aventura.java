@@ -12,6 +12,12 @@ public class Aventura {
             System.err.println("Este juego necesita un entorno gráfico para iniciar. Usa una sesión de escritorio.");
             return;
         }
+        Runtime.getRuntime().addShutdownHook(new Thread(RedLAN::cerrar));
+        try { jugar(); }
+        finally { RedLAN.cerrar(); }
+    }
+
+    private static void jugar() {
         Jugador jugador = null;
         boolean reanudar = false;
         while (true) {
@@ -39,12 +45,24 @@ public class Aventura {
             } else if (opcion == 3 || opcion == 4 || opcion == 5) {
                 if (opcion == 5) {
                     if (!configurarMultijugadorVPN()) continue;
-                } else configurarMultijugador(opcion == 4);
+                } else if (!configurarMultijugador(opcion == 4)) continue;
+                if (RedLAN.actual() == null || !RedLAN.actual().estaConectada()) {
+                    RedLAN.cerrar();
+                    UIJuego.mensaje("Multijugador", "La sesión ya no está disponible.");
+                    continue;
+                }
                 int modo = UIJuego.elegir("Partida", "¿Cómo quieres continuar?",
                         "Nueva partida", "Cargar partida", "Volver al menú");
                 if (modo == 0) jugador = Encuentros.encuentroInicial(sc);
                 else if (modo == 1) jugador = GuardarCargar.cargarPartida(sc);
-                if (jugador != null) break;
+                if (jugador != null) {
+                    if (modo == 1) {
+                        jugador.initializeScanner();
+                        reanudar = true;
+                    }
+                    break;
+                }
+                RedLAN.cerrar();
             } else {
                 return;
             }
@@ -60,41 +78,96 @@ public class Aventura {
         }
     }
 
-    private static void configurarMultijugador(boolean online) {
-        String titulo = online ? "Multijugador online" : "Multijugador LAN";
-        int modo = UIJuego.elegir(titulo, "¿Quieres crear una partida o unirte a una existente?",
-                "Crear partida", "Unirse a una partida", "Cancelar");
-        if (modo < 0 || modo == 2) return;
-        String nombre = UIJuego.pedirTexto(titulo, "Nombre de entrenador:", "Entrenador");
-        if (nombre == null) return;
-        if (nombre.isBlank()) nombre = "Entrenador";
+    private static String nombreSugerido() {
+        return "Entrenador" + java.util.concurrent.ThreadLocalRandom.current().nextInt(1000, 10000);
+    }
+
+    private static boolean configurarMultijugador(boolean online) {
+        String titulo = online ? "Multijugador por internet" : "Multijugador LAN";
+        int modo = online
+                ? UIJuego.elegir(titulo, "Las salas necesitan un servidor TLS. Ambos jugadores se conectan a él.",
+                    "Crear sala sin VPN", "Pegar invitación", "Conexión directa por IP", "Cancelar")
+                : UIJuego.elegir(titulo, "Conecta los equipos a la misma red.",
+                    "Crear partida", "Buscar partidas", "Escribir IP", "Cancelar");
+        if (modo < 0 || modo >= 3) return false;
+        String nombre = UIJuego.pedirTexto(titulo, "Nombre de entrenador:", nombreSugerido());
+        if (nombre == null) return false;
+        int puerto = RedLAN.PUERTO_PREDETERMINADO;
         try {
+            if (online && modo < 2) return conectarSala(titulo, nombre, modo == 0);
+            if (online) {
+                modo = UIJuego.elegir(titulo, "Conexión directa sin cifrado ni código. Solo para redes de confianza.",
+                        "Alojar por IP", "Unirse por IP", "Cancelar");
+                if (modo < 0 || modo >= 2) return false;
+            }
             if (modo == 0) {
-                RedLAN red = RedLAN.alojar(nombre, RedLAN.PUERTO_PREDETERMINADO);
-                StringBuilder info = new StringBuilder("Partida creada.\nPuerto: " + RedLAN.PUERTO_PREDETERMINADO);
+                RedLAN red = RedLAN.alojar(nombre, puerto);
+                String info = "Puerto TCP " + puerto;
                 if (online) {
-                    boolean abierto = red.abrirPuertoAutomaticamente(RedLAN.PUERTO_PREDETERMINADO);
+                    if (UIJuego.confirmar(titulo, "¿Intentar abrir el puerto del router mediante UPnP?"))
+                        info += red.abrirPuertoAutomaticamente(puerto) ? " · UPnP activo" : " · UPnP no disponible";
                     String ip = obtenerIpPublica();
-                    String tailscale = obtenerIpTailscale();
-                    info.append("\nUPnP: ").append(abierto ? "puerto abierto" : "no disponible");
-                    if (ip != null) info.append("\nIP pública: ").append(ip);
-                    if (tailscale != null) info.append("\nIP Tailscale: ").append(tailscale);
-                    else info.append("\nSi tienes CGNAT, ambos jugadores necesitarán una VPN como Tailscale.");
+                    if (ip != null) info += "\nIP pública " + ip;
+                    info += "\nSi el puerto no es accesible, utiliza una sala por invitación.";
                 } else {
-                    info.append("\nIP local: ").append(java.net.InetAddress.getLocalHost().getHostAddress());
+                    try { red.anunciar(); }
+                    catch (java.io.IOException e) { info += "\nBúsqueda no disponible. Conecta por IP."; }
+                    info += "\nIP locales " + String.join(", ", DescubrimientoLAN.interfacesLocales().keySet());
                 }
-                UIJuego.mensaje(titulo, info.toString());
+                UIJuego.mensaje(titulo, info);
             } else {
-                String ip = UIJuego.pedirTexto(titulo,
-                        online ? "IP pública o Tailscale del anfitrión:" : "IP local del anfitrión:", "");
-                if (ip == null || ip.isBlank()) return;
-                RedLAN.conectar(nombre, ip, RedLAN.PUERTO_PREDETERMINADO);
+                String ip = null;
+                if (!online && modo == 1) {
+                    var redes = DescubrimientoLAN.interfacesLocales();
+                    var partidas = DescubrimientoLAN.buscar(puerto, redes.values());
+                    if (!partidas.isEmpty()) {
+                        var ips = new java.util.ArrayList<>(partidas.keySet());
+                        var opciones = new java.util.ArrayList<String>();
+                        for (String dir : ips) opciones.add(partidas.get(dir) + " · " + dir);
+                        opciones.add("Escribir otra IP");
+                        int i = UIJuego.elegir(titulo, "Elige un anfitrión", opciones.toArray(String[]::new));
+                        if (i < 0) return false;
+                        if (i < ips.size()) ip = ips.get(i);
+                    } else UIJuego.mensaje(titulo, "No se detectaron partidas. Prueba con la IP del anfitrión.");
+                }
+                if (ip == null) ip = UIJuego.pedirTexto(titulo, "IP o nombre del anfitrión:", "");
+                if (ip == null || ip.isBlank()) return false;
+                RedLAN.conectar(nombre, ip, puerto);
                 UIJuego.mensaje(titulo, "Conectado a la partida.");
             }
+            return true;
         } catch (Exception ex) {
             RedLAN.cerrar();
-            UIJuego.mensaje(titulo, "No se pudo crear o conectar la partida: " + ex.getMessage());
+            UIJuego.mensaje(titulo, "No se pudo iniciar la sesión. " + ex.getMessage());
+            return false;
         }
+    }
+
+    private static boolean conectarSala(String titulo, String nombre, boolean crear) throws java.io.IOException {
+        String valor = UIJuego.pedirTexto(titulo, crear
+                ? "Servidor de confianza (dominio:puerto). Consulta MULTIJUGADOR_INTERNET.md para alojarlo."
+                : "Pega la invitación completa de un servidor de confianza (dominio:puerto#código).",
+                crear ? System.getProperty("juego.servidor", "") : "");
+        if (valor == null || valor.isBlank()) return false;
+        var datos = java.net.URI.create("tls://" + valor.strip());
+        String codigo = datos.getFragment();
+        if (datos.getHost() == null || datos.getUserInfo() != null || datos.getQuery() != null
+                || !datos.getPath().isEmpty() || datos.getPort() > 65535 || datos.getPort() == 0
+                || (crear ? codigo != null : codigo == null || codigo.isEmpty()))
+            throw new java.io.IOException("Comprueba el servidor y el formato de la invitación.");
+        int puerto = datos.getPort() < 0 ? 47822 : datos.getPort();
+        RedLAN red = RedLAN.internet(nombre, datos.getHost(), puerto, crear ? "" : codigo);
+        if (crear) {
+            String invitacion = datos.getHost() + ":" + puerto + "#" + red.codigo();
+            if (UIJuego.confirmar(titulo, "Comparte esta invitación solo con tus amigos.\n" + invitacion
+                    + "\n¿Copiarla al portapapeles?")) {
+                try {
+                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                            new java.awt.datatransfer.StringSelection(invitacion), null);
+                } catch (IllegalStateException e) { UIJuego.mensaje(titulo, invitacion); }
+            }
+        } else UIJuego.mensaje(titulo, "Conectado a la sala.");
+        return true;
     }
 
     /**
@@ -135,7 +208,7 @@ public class Aventura {
             return false;
         }
         if (modo<0 || modo>=4)return false;
-        String nombre=UIJuego.pedirTexto(titulo,"Nombre del entrenador:","Entrenador");
+        String nombre=UIJuego.pedirTexto(titulo,"Nombre del entrenador:",nombreSugerido());
         if (nombre==null)return false;
         if (nombre.isBlank())nombre="Entrenador";
         try {
