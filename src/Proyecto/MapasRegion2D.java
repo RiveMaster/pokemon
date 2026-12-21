@@ -56,12 +56,15 @@ public final class MapasRegion2D {
         final ArteRegion2D.Paleta tema;
         final Random rnd;
         final boolean villa;
+        final boolean oeste, este;
         int cesped, oscuro, claro, camino, tallo, flores, agua, arena, roca, cueva,
                 arbol, arbol2, arbusto, columna, senal, lampara, puente, valla,
                 nieve, piedra, suelo;
-        Estado(CatalogoMapasGeneracionales.Mapa mapa) {
+        Estado(CatalogoMapasGeneracionales.Mapa mapa, boolean oeste, boolean este) {
             this.mapa=mapa;
-            villa=mapa.urbano() && VillaPublica.disponible();
+            this.oeste=oeste;
+            this.este=este;
+            villa=(mapa.urbano() || oeste || este) && VillaPublica.disponible();
             this.tema=ArteRegion2D.paleta(mapa.generacion().getNumero(), mapa.indice());
             this.rnd=new Random(mapa.semilla());
             for(int[] c:capas)Arrays.fill(c,-1);
@@ -240,8 +243,13 @@ public final class MapasRegion2D {
      * recorrido principal; los 100 mapas del atlas no modifican la aventura.
      */
     public static Resultado generar(CatalogoMapasGeneracionales.Mapa mapa, Ubicacion ubicacion) {
+        return generar(mapa,ubicacion,false,false);
+    }
+
+    static Resultado generar(CatalogoMapasGeneracionales.Mapa mapa, Ubicacion ubicacion,
+                              boolean oeste, boolean este) {
         if(mapa==null)throw new IllegalArgumentException("Mapa regional requerido");
-        Estado e=new Estado(mapa);
+        Estado e=new Estado(mapa,oeste,este);
         int variacion=mapa.generacion().getNumero()*7+mapa.indice()*13;
         e.cesped=e.tile("CESPED",variacion,NORMAL);
         e.oscuro=e.tile("CESPED_OSCURO",variacion+1,NORMAL);
@@ -309,16 +317,43 @@ public final class MapasRegion2D {
         }
         for(int y=1;y<e.h-1;y++){
             if(Math.abs(y-cy)<=1)continue;
-            e.solido(0,y,e.arbol);
-            e.solido(e.w-1,y,e.arbol2);
+            if (!oeste) e.solido(0,y,e.arbol);
+            if (!este) e.solido(e.w-1,y,e.arbol2);
         }
         for(int y=cy-radioPaso;y<=cy+radioPaso;y++){
             e.dejarPaso(0,y);e.dejarPaso(e.w-1,y);
         }
+        if (oeste) enlazar(e,0,1);
+        if (este) enlazar(e,e.w-1,-1);
         // Los caminos ya dibujados conservan sus casillas y colisiones.
         // Solo la capa gráfica se cambia por los 512 autotiles del usuario.
         aplicarCaminosConectados(e);
         return new Resultado(e);
+    }
+
+    /** Prolonga el camino hasta la zona contigua sin las dos paredes de árboles. */
+    private static void enlazar(Estado e,int borde,int sentido) {
+        int centro=e.h/2;
+        for (int y=1;y<e.h-1;y++) {
+            int distancia=Math.abs(y-centro);
+            if (distancia<=1) {
+                e.dejarPaso(borde,y);
+                continue;
+            }
+            int i=e.pos(borde,y);
+            e.sueloFondo(borde,y,e.cesped);
+            if (e.capas[1][i]==e.piedra) e.capas[1][i]=-1;
+            // Orilla irregular en lugar de una divisoria recta de lado a lado.
+            if (distancia>=4 && (y+e.mapa.indice())%5==0) e.solido(borde,y,e.arbol);
+            else if (distancia>=3 && y%3==0) e.suelo(borde,y,e.flores);
+            if (!e.mapa.urbano() && distancia>=3) {
+                int margen=1+Math.floorMod(y/2+e.mapa.indice(),3);
+                for (int d=1;d<=margen;d++) {
+                    int x=borde+d*sentido;
+                    if (e.capas[1][e.pos(x,y)]<0) e.sueloFondo(x,y,e.cesped);
+                }
+            }
+        }
     }
 
     /**
@@ -347,6 +382,10 @@ public final class MapasRegion2D {
             int material=tipo[y][x];
             if(material==0)continue;
             int cardinal=mascaraCamino(tipo,x,y,material,false);
+            if (Math.abs(y-e.h/2)<=1) {
+                if (x==0 && e.oeste) cardinal|=8;
+                if (x==e.w-1 && e.este) cardinal|=2;
+            }
             int diagonal=e.villa ? 0 : mascaraCamino(tipo,x,y,material,true);
             int cache=(material==2?256:0)+(diagonal<<4)+cardinal;
             int tile=indices[cache];

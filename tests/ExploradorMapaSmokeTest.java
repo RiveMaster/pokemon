@@ -4,7 +4,7 @@ package Proyecto;
 public final class ExploradorMapaSmokeTest {
     private ExploradorMapaSmokeTest() { }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         comprobar(!ExploradorMapa.permiteAgua(true, false),
                 "sin nadador ni volador el agua está cerrada");
         comprobar(ExploradorMapa.permiteAgua(true, true),
@@ -75,7 +75,103 @@ public final class ExploradorMapaSmokeTest {
         comprobar(jugador.getPosicionMapa("RUTA1")[0] == 7,
                 "la posición devuelta no permite modificar el estado interno");
 
-        System.out.println("OK: reglas de agua, colisiones, hierba, equipo y posición.");
+        probarMundo(jugador);
+        probarPasoSwing(jugador);
+        System.out.println("OK: mundo continuo, reglas de agua, colisiones, hierba, equipo y posición.");
+    }
+
+    private static void probarPasoSwing(Jugador jugador) throws Exception {
+        MundoContinuo mundo = MundoContinuo.aventura(Generacion.GEN1);
+        int x = mundo.tramos.get(1).x(), y = mundo.alto/2;
+        var resultado = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.Resultado>();
+        var cierre = new java.util.concurrent.atomic.AtomicBoolean();
+        var panel = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.MapaCanvas>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var lienzo = new ExploradorMapa.MapaCanvas(mundo, SpriteJugador2D.provisional(), x-1,y,mundo.red);
+            panel.set(lienzo);
+            ExploradorMapa.instalarMovimiento(jugador,mundo,lienzo,new javax.swing.JLabel(),resultado,
+                    () -> cierre.set(true),new ChatExploracion(lienzo));
+        });
+        var lienzo = panel.get();
+        try {
+            for (String accion : java.util.List.of("derecha","izquierda")) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> lienzo.getActionMap().get(accion).actionPerformed(null));
+                long limite = System.nanoTime()+3_000_000_000L;
+                var moviendo = new java.util.concurrent.atomic.AtomicBoolean(true);
+                while (moviendo.get() && System.nanoTime()<limite) {
+                    Thread.sleep(15);
+                    javax.swing.SwingUtilities.invokeAndWait(() -> moviendo.set(lienzo.estaMoviendo()));
+                }
+                comprobar(!moviendo.get() && !cierre.get() && resultado.get()==null,
+                        "un cruce interrumpió la sesión");
+                boolean ida = accion.equals("derecha");
+                comprobar(jugador.getUbicacion()==(ida ? Ubicacion.RUTA1 : Ubicacion.VILLAVERDE),
+                        "el paso no actualizó la zona");
+                var inicio = mundo.inicio(jugador,jugador.getUbicacion().name());
+                comprobar(inicio.x==(ida ? x : x-1) && inicio.y==y, "la partida no reanuda en el mismo punto");
+            }
+        } finally {
+            javax.swing.SwingUtilities.invokeAndWait(lienzo::detenerTodo);
+        }
+    }
+
+    private static void probarMundo(Jugador jugador) {
+        for (Generacion gen : Generacion.values()) {
+            MundoContinuo mundo = MundoContinuo.aventura(gen);
+            comprobar(mundo.tramos.size() == Mapa.getRecorrido().size(), "faltan lugares de la aventura");
+            comprobar(mundo.ancho == 36*23 && mundo.alto == 24, "dimensiones de la aventura base");
+            comprobarCruces(mundo, jugador);
+            jugador.setUbicacion(Ubicacion.NAVA);
+            MundoContinuo atlas = MundoContinuo.atlas(gen);
+            comprobar(atlas.tramos.size() == 12, "el atlas debe incluir las dos regiones nuevas");
+            comprobarCruces(atlas, jugador);
+            comprobar(jugador.getUbicacion()==Ubicacion.NAVA, "el atlas alteró la aventura");
+            comprobar(!atlas.red.equals(mundo.red), "el atlas comparte sala con la aventura");
+        }
+    }
+
+    private static void comprobarCruces(MundoContinuo mundo, Jugador jugador) {
+        int y = mundo.alto/2;
+        comprobar(!mundo.dentro(-1,y) && !mundo.dentro(mundo.ancho,y), "los extremos deben cerrar el mundo");
+        for (int x=0;x<mundo.ancho;x++) {
+            comprobar(mundo.puedePisar(x,y,false),"camino cortado en "+x+" de "+mundo.red);
+            comprobar(mundo.eventoEn(x,y)==null, "puerta en medio del camino");
+            comprobar(!mundo.hierbaDeRuta(x,y), "encuentro en el camino");
+        }
+        int puertas = 0, hierba = 0;
+        for (var t : mundo.tramos) {
+            for (int lado : new int[]{t.x(),t.x()+t.datos().ancho-1}) {
+                mundo.registrar(jugador,lado,y);
+                if (t.lugar()!=null)
+                    comprobar(jugador.getUbicacion()==t.lugar(), "lugar incorrecto tras cruzar");
+                comprobar(jugador.getPosicionMapa(t.id())[0]==lado-t.x(), "guardado global en archivo local");
+                comprobar(mundo.inicio(jugador,t.id()).equals(new java.awt.Point(lado,y)), "fallo al reanudar");
+            }
+            for (int j=0;j<t.datos().alto;j++) for (int i=0;i<t.datos().ancho;i++) {
+                int gx=t.x()+i, gy=t.y()+j;
+                if (mundo.eventoEn(gx,gy)!=null) {
+                    puertas++;
+                    comprobar(mundo.puedePisar(gx,gy,false) && mundo.puedePisar(gx,gy+1,false),
+                            "puerta bloqueada en "+t.nombre());
+                }
+                if (mundo.hierbaDeRuta(gx,gy)) {
+                    hierba++;
+                    comprobar(t.ruta() && t.datos().esHierba(i,j), "encuentro fuera de ruta");
+                }
+            }
+            if (t.x()==0) continue;
+            var img = new java.awt.image.BufferedImage(64,32,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            var g=img.createGraphics();
+            g.setClip(0,0,64,32);
+            g.translate(-(t.x()-1)*32,-y*32);
+            ExploradorMapa.pintarTerreno(g,mundo,32,0,false);
+            g.dispose();
+            for(int px=0;px<64;px++)
+                comprobar(img.getRGB(px,16)>>>24==255,"hueco en la unión de "+t.nombre());
+        }
+        boolean aventura=mundo.tramos.get(0).lugar()!=null;
+        comprobar(puertas==(aventura ? 96 : 24), "faltan puertas en "+mundo.red);
+        comprobar(aventura ? hierba>0 : hierba==0, "encuentros en "+mundo.red);
     }
 
     private static void comprobar(boolean condicion, String mensaje) {

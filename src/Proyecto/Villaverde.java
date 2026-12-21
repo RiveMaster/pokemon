@@ -9,19 +9,16 @@ public class Villaverde {
     // Menú de Villaverde. Devuelve a dónde va el jugador (Ruta 1); el resto de opciones se quedan aquí.
     public static Ubicacion mostrarMenu(Scanner sc, Jugador jugadorCompleto) {
 
-        System.out.println("Explora Villaverde y entra por las puertas de los edificios.");
-        boolean explorar = true;
+        return Mapa.recorrer(sc, jugadorCompleto, Ubicacion.VILLAVERDE);
+    }
+
+    static Ubicacion resolver(Scanner sc, Jugador jugadorCompleto, ExploradorMapa.Resultado resultado) {
+        if (resultado.getEvento() != null) {
+            VisitaInterior.entrar(sc, jugadorCompleto, resultado.getEvento(),
+                    () -> atenderEdificio(sc, jugadorCompleto, resultado.getEvento()));
+            return Ubicacion.VILLAVERDE;
+        }
         while (true) {
-            if (explorar) {
-                ExploradorMapa.Resultado resultado = ExploradorMapa.explorarCiudad(jugadorCompleto, Ubicacion.VILLAVERDE);
-                if (resultado.getDestino() != null) return resultado.getDestino();
-                if (resultado.getEvento() != null) {
-                    VisitaInterior.entrar(sc, jugadorCompleto, resultado.getEvento(),
-                            () -> atenderEdificio(sc, jugadorCompleto, resultado.getEvento()));
-                    continue;
-                }
-                explorar = false;
-            }
             Ubicacion primera = Mapa.getRecorrido().size() > 1 ? Mapa.getRecorrido().get(1) : Ubicacion.RUTA1;
             int opcion;
             if (UIJuego.disponible()) {
@@ -30,7 +27,7 @@ public class Villaverde {
                                 + "\n¿Qué quieres hacer?",
                         "Visitar a mamá", "Ir a " + primera.getNombre(),
                         "Mochila y opciones", "Viajar a otra generación",
-                        "Atlas regional (10 mapas)", "Explorar el pueblo");
+                        "Atlas regional continuo", "Explorar el pueblo");
                 if (seleccion < 0) continue;
                 opcion = seleccion + 1;
             } else {
@@ -59,7 +56,7 @@ public class Villaverde {
                 }
                 case 4 -> viajarEntreGeneraciones(sc, jugadorCompleto);
                 case 5 -> AtlasRegional.abrir(sc, jugadorCompleto);
-                case 6 -> explorar = true;
+                case 6 -> { return Ubicacion.VILLAVERDE; }
                 case 777999222 ->{
                     System.out.println("Entrando en modo debug para estats modificadas.");
                     System.out.println("Introduce la opcion:");

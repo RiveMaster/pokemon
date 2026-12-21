@@ -20,7 +20,7 @@ public final class AtlasRegional {
             int seleccion;
             if (UIJuego.disponible()) {
                 seleccion = UIJuego.elegir("Atlas regional · " + generacion.getRegion(),
-                        "Explora doce lugares de " + generacion.getRegion()
+                        "Elige dónde empezar a caminar por " + generacion.getRegion()
                                 + ".\nPuedes volver cuando quieras con Esc. El mapa principal"
                                 + " y las partidas guardadas permanecen intactos.",
                         opciones);
@@ -36,8 +36,10 @@ public final class AtlasRegional {
                 ExploradorMapa.Resultado resultado =
                         ExploradorMapa.explorarMapaRegional(jugador, mapa);
                 if (resultado.getEvento() == null) break;
+                mapa = resultado.region();
+                var visitada = mapa;
                 VisitaInterior.entrar(sc, jugador, resultado.getEvento(),
-                        () -> atenderEdificio(sc, jugador, mapa, resultado.getEvento()));
+                        () -> atenderEdificio(sc, jugador, visitada, resultado.getEvento()));
             }
         }
     }
