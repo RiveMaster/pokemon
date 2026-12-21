@@ -116,7 +116,7 @@ public final class ExploradorMapa {
         MundoContinuo mapa = mundo(jugador.getGeneracion(), regional != null);
         Point inicio = mapa.inicio(jugador, mapaId);
         mapa.registrar(jugador, inicio.x, inicio.y);
-        SpriteJugador2D jugadorSprite = SpriteJugador2D.cargar();
+        SpriteJugador2D jugadorSprite = SpriteJugador2D.enPartida();
 
         CountDownLatch fin = new CountDownLatch(1);
         AtomicReference<Resultado> resultado = new AtomicReference<>();
@@ -1300,13 +1300,9 @@ public final class ExploradorMapa {
                 for (RedLAN.JugadorRemoto remoto : red.jugadoresEn(mapaId)) {
                     if (!mapa.dentro(remoto.x, remoto.y)) continue;
                     int rx = remoto.x * tam, ry = remoto.y * tam;
-                    if (mapa.en(remoto.x,remoto.y).datos().resolucion == ArteRegion2D.PIXELES) {
-                        g.drawImage(EntrenadorRegion2D.fotograma(SpriteJugador2D.FRENTE, 0),
-                                rx, ry - tam / 2, tam, tam * 3 / 2, null);
-                    } else {
-                        g.drawImage(sprite.fotograma(SpriteJugador2D.FRENTE, 0),
-                                rx, ry, tam, tam, null);
-                    }
+                    // La red transmite posiciones, no las hojas personalizadas de otros jugadores.
+                    g.drawImage(EntrenadorRegion2D.fotograma(SpriteJugador2D.FRENTE, 0),
+                            rx, ry - tam / 2, tam, tam * 3 / 2, null);
                     g.setFont(new Font("SansSerif", Font.BOLD, Math.max(11, tam / 5)));
                     FontMetrics m = g.getFontMetrics();
                     String nombre = remoto.nombre.length() > 24
@@ -1320,15 +1316,7 @@ public final class ExploradorMapa {
                     g.drawString(nombre, rx + tam / 2 - m.stringWidth(nombre) / 2, nombreY - 2);
                 }
             }
-            if (mapa.en(jugadorX,jugadorY).datos().resolucion == ArteRegion2D.PIXELES) {
-                // Sprite original de 32x48, con los pies alineados con la casilla.
-                BufferedImage fotograma = EntrenadorRegion2D.fotograma(direccion,
-                        moviendo ? fotogramaPaso : 0);
-                g.drawImage(fotograma, x, y - tam / 2, tam, tam * 3 / 2, null);
-            } else {
-                BufferedImage fotograma = sprite.fotograma(direccion, moviendo ? fotogramaPaso : 0);
-                g.drawImage(fotograma, x, y, tam, tam, null);
-            }
+            sprite.pintar(g, direccion, moviendo ? fotogramaPaso : 0, x, y, tam);
             g.dispose();
         }
 

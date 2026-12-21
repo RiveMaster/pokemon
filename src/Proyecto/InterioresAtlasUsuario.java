@@ -192,10 +192,12 @@ public final class InterioresAtlasUsuario {
         ventana.add(estado,BorderLayout.NORTH);
         JPanel lienzo=new JPanel(){
             int px=ANCHO/2,py=ALTO-2;
-            int direccion=SpriteJugador2D.ESPALDA, paso;
-            final SpriteJugador2D jugador=SpriteJugador2D.cargar();
+            int direccion=SpriteJugador2D.ESPALDA, paso, secuencia;
+            final SpriteJugador2D jugador=SpriteJugador2D.enPartida();
+            final Timer reposo=new Timer(138, e -> { paso=0; repaint(); });
             final BufferedImage fondo=servicio==null ? null : ArteInterior.dibujar(i);
             {
+                reposo.setRepeats(false);
                 setFocusable(true);
                 setPreferredSize(new Dimension(ANCHO*TILE*ESCALA,ALTO*TILE*ESCALA));
                 javax.swing.InputMap teclas=getInputMap(WHEN_IN_FOCUSED_WINDOW);
@@ -212,8 +214,9 @@ public final class InterioresAtlasUsuario {
                             direccion=tecla[1]<0 ? SpriteJugador2D.IZQUIERDA :
                                     tecla[1]>0 ? SpriteJugador2D.DERECHA :
                                     tecla[2]<0 ? SpriteJugador2D.ESPALDA : SpriteJugador2D.FRENTE;
-                            if(!i.puedePisar(nx,ny)){repaint();return;}
-                            paso=paso%2+1;
+                            if(!i.puedePisar(nx,ny)){paso=0;repaint();return;}
+                            paso=1+(secuencia++%2);
+                            reposo.restart();
                             px=nx;py=ny;repaint();
                             if(i.esSalida(px,py))ventana.dispose();
                             else {
@@ -248,9 +251,11 @@ public final class InterioresAtlasUsuario {
                         RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 int tam=TILE*ESCALA;
                 if(fondo!=null){
-                    g.drawImage(fondo,0,0,getWidth(),getHeight(),null);
-                    g.scale(getWidth()/(double)(ANCHO*TILE),getHeight()/(double)(ALTO*TILE));
-                    g.drawImage(jugador.fotograma(direccion,paso),px*TILE-2,py*TILE-4,20,20,null);
+                    double escala=Math.min(getWidth()/(double)(ANCHO*TILE),getHeight()/(double)(ALTO*TILE));
+                    g.translate((getWidth()-ANCHO*TILE*escala)/2,(getHeight()-ALTO*TILE*escala)/2);
+                    g.scale(escala,escala);
+                    g.drawImage(fondo,0,0,null);
+                    jugador.pintar(g,direccion,paso,px*TILE,py*TILE,TILE);
                     g.dispose();
                     return;
                 }

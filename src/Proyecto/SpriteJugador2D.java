@@ -50,8 +50,8 @@ public final class SpriteJugador2D {
         return fotogramas[Math.max(0, Math.min(3, direccion))][Math.floorMod(paso, 3)];
     }
 
-    /** Importa sprites de usuario si existen; si no, crea un protagonista original animado. */
-    public static SpriteJugador2D cargar() {
+    /** Busca una hoja personalizada sin sustituirla por el pack retro. */
+    private static SpriteJugador2D cargarPersonalizado() {
         for (String archivo : List.of("Jugador.png", "Player.png", "jugador.png",
                 "JugadorWalk.png", "player-walk.png", "Entrenador.png")) {
             Path ruta = Path.of("Tiles", archivo);
@@ -64,6 +64,34 @@ public final class SpriteJugador2D {
                 System.err.println("Sprite del entrenador ilegible: " + ruta + ": " + e.getMessage());
             }
         }
+        return null;
+    }
+
+    /** Una sola hoja de animación para la aventura, el atlas y los interiores. */
+    static SpriteJugador2D enPartida() { return Partida.LOCAL; }
+
+    private static final class Partida {
+        static final SpriteJugador2D LOCAL = elegir();
+        private static SpriteJugador2D elegir() {
+            SpriteJugador2D propio = cargarPersonalizado();
+            if (propio != null) return propio;
+            SpriteJugador2D regional = new SpriteJugador2D(false);
+            for (int dir=0; dir<4; dir++) for (int paso=0; paso<3; paso++)
+                regional.fotogramas[dir][paso] = EntrenadorRegion2D.fotograma(dir,paso);
+            return regional;
+        }
+    }
+
+    /** Ajusta el ancho a una casilla y conserva la proporción y el apoyo de los pies. */
+    void pintar(Graphics2D g, int direccion, int paso, int x, int y, int casilla) {
+        BufferedImage imagen = fotograma(direccion,paso);
+        int alto = Math.round((float)casilla * imagen.getHeight() / imagen.getWidth());
+        g.drawImage(imagen, x, y + casilla - alto, casilla, alto, null);
+    }
+
+    public static SpriteJugador2D cargar() {
+        SpriteJugador2D propio = cargarPersonalizado();
+        if (propio != null) return propio;
         // Usa los fotogramas del pack ilustrado cuando no existe un diseño del usuario.
         if (ArteVisualRetro.disponible()) {
             SpriteJugador2D pack = new SpriteJugador2D(true);

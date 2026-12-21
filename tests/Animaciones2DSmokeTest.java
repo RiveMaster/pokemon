@@ -40,11 +40,33 @@ public final class Animaciones2DSmokeTest {
         SpriteJugador2D compatible = SpriteJugador2D.desdeHoja(antiguo);
         assert compatible.fotograma(SpriteJugador2D.ESPALDA, 2).getRGB(5, 5) == 0xFFFFAABB;
 
+        SpriteJugador2D jugador = SpriteJugador2D.enPartida();
+        assert jugador == SpriteJugador2D.enPartida() : "La entrada debe conservar la misma hoja";
+        for (int dir=0; dir<4; dir++) for (int paso=0; paso<3; paso++) {
+            BufferedImage calle = pintar(jugador,dir,paso,32,1);
+            BufferedImage sala = pintar(jugador,dir,paso,16,2);
+            assert iguales(calle,sala) : "Cambio de aspecto al cruzar la puerta";
+            if (!jugador.esPersonalizado())
+                assert iguales(calle,EntrenadorRegion2D.fotograma(dir,paso)) : "Cambió el entrenador regional";
+        }
+        BufferedImage vista = pintar(personalizado,2,1,16,2);
+        assert vista.getRGB(16,15)==0 && vista.getRGB(16,47)==personalizado.fotograma(2,1).getRGB(8,15)
+                : "Una hoja cuadrada no debe estirarse";
+
         boolean rechaza = false;
         try { SpriteJugador2D.desdeHoja(new BufferedImage(17, 16, BufferedImage.TYPE_INT_ARGB)); }
         catch (IllegalArgumentException ex) { rechaza = true; }
         assert rechaza : "No deben cortarse PNG de dimensiones inválidas";
         System.out.println("Animaciones2DSmokeTest: 4 direcciones, pasos y PNG antiguos OK");
+    }
+
+    private static BufferedImage pintar(SpriteJugador2D sprite,int dir,int paso,int tam,int escala) {
+        BufferedImage img = new BufferedImage(32,48,BufferedImage.TYPE_INT_ARGB);
+        var g = img.createGraphics();
+        g.scale(escala,escala);
+        sprite.pintar(g,dir,paso,0,tam/2,tam);
+        g.dispose();
+        return img;
     }
 
     private static boolean iguales(BufferedImage a, BufferedImage b) {
