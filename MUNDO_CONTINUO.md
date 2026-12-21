@@ -2,7 +2,7 @@
 
 ![Salida de Villaverde hacia la Ruta 1 en una sola vista](docs/MundoContinuo.png)
 
-Camina con **WASD** o las flechas. Desde Villaverde sigue el camino hacia la derecha para cruzar la Ruta 1 y llegar a Nava. La cámara sigue al personaje y el encabezado indica el lugar y la posición global. Usa **Vista amplia** para ver más terreno o **Zoom +** para acercarte. **Esc** abre las opciones de la zona actual.
+Camina con **WASD** o las flechas. Mantén **Mayús (Shift)** para correr y suéltala para caminar. Cada paso comprueba obstáculos, puertas y hierba, también al correr. Abrir el chat detiene el desplazamiento al terminar el paso actual. Desde Villaverde sigue el camino hacia la derecha para cruzar la Ruta 1 y llegar a Nava. La cámara sigue al personaje y el encabezado indica el lugar y la posición global. Usa **Vista amplia** para ver más terreno o **Zoom +** para acercarte. **Esc** abre las opciones de la zona actual.
 
 Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8. En las rutas hay cruces, senderos que rodean lagunas y arboledas y atajos entre pueblos. La Ruta 7 tiene el doble de anchura que las demás.
 

@@ -76,8 +76,42 @@ public final class ExploradorMapaSmokeTest {
                 "la posición devuelta no permite modificar el estado interno");
 
         probarMundo(jugador);
+        javax.swing.SwingUtilities.invokeAndWait(ExploradorMapaSmokeTest::probarTeclas);
         probarPasoSwing(jugador);
         System.out.println("OK: mundo continuo, reglas de agua, colisiones, hierba, equipo y posición.");
+    }
+
+    private static void tecla(javax.swing.JComponent panel,String nombre) {
+        var entrada=javax.swing.KeyStroke.getKeyStroke(nombre);
+        Object clave=panel.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(entrada);
+        comprobar(clave!=null,"falta la tecla "+nombre);
+        panel.getActionMap().get(clave).actionPerformed(null);
+    }
+
+    private static void probarTeclas(){
+        var panel=new javax.swing.JPanel();
+        var chat=new ChatExploracion(panel);
+        var pasos=new java.util.ArrayList<java.awt.Point>();
+        var control=new ControlPaso(panel,chat::estaEscribiendo,(x,y)->pasos.add(new java.awt.Point(x,y)));
+        int andando=control.milisegundos();
+        tecla(panel,"W");
+        tecla(panel,"shift pressed SHIFT");
+        tecla(panel,"shift W");
+        comprobar(control.milisegundos()*2==andando && pasos.size()==1,"repetición o velocidad incorrecta");
+        control.continuar();
+        tecla(panel,"released SHIFT");
+        comprobar(control.milisegundos()==andando,"Mayús se quedó activada");
+        tecla(panel,"released W");
+        control.continuar();
+        comprobar(pasos.size()==2 && pasos.get(1).y==-1,"no se detuvo al soltar");
+        tecla(panel,"shift RIGHT");
+        comprobar(pasos.size()==3 && pasos.get(2).x==1,"falló correr con flechas");
+        chat.abrirEntrada();
+        control.continuar();
+        tecla(panel,"shift D");
+        chat.cancelarEntrada();
+        control.continuar();
+        comprobar(pasos.size()==3,"se movió al escribir en el chat");
     }
 
     private static void probarPasoSwing(Jugador jugador) throws Exception {
@@ -95,7 +129,13 @@ public final class ExploradorMapaSmokeTest {
         var lienzo = panel.get();
         try {
             for (String accion : java.util.List.of("derecha","izquierda")) {
-                javax.swing.SwingUtilities.invokeAndWait(() -> lienzo.getActionMap().get(accion).actionPerformed(null));
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    if(accion.equals("derecha")){
+                        tecla(lienzo,"shift D");
+                        tecla(lienzo,"shift released D");
+                        tecla(lienzo,"released SHIFT");
+                    }else lienzo.getActionMap().get(accion).actionPerformed(null);
+                });
                 long limite = System.nanoTime()+3_000_000_000L;
                 var moviendo = new java.util.concurrent.atomic.AtomicBoolean(true);
                 while (moviendo.get() && System.nanoTime()<limite) {

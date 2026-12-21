@@ -149,7 +149,7 @@ public final class ExploradorMapa {
         estado.setForeground(Color.WHITE);
         estado.setFont(new Font("SansSerif", Font.BOLD, 14));
         estado.setBorder(BorderFactory.createEmptyBorder(11, 16, 11, 16));
-        JLabel ayuda = new JLabel("WASD / flechas: caminar · T: chat · Enter: enviar · Esc: volver");
+        JLabel ayuda = new JLabel("WASD / flechas · Mayús para correr · T para chatear · Esc para volver");
         ayuda.setFont(new Font("SansSerif", Font.PLAIN, 13));
         ayuda.setForeground(new Color(64, 79, 96));
         ayuda.setBorder(BorderFactory.createEmptyBorder(5, 4, 8, 4));
@@ -236,6 +236,9 @@ public final class ExploradorMapa {
         configurarBotonMovimiento(abajo, lienzo, "abajo");
         configurarBotonMovimiento(derecha, lienzo, "derecha");
 
+        ventana.addWindowFocusListener(new WindowAdapter() {
+            @Override public void windowLostFocus(WindowEvent e) { lienzo.pasos.cancelar(); }
+        });
         ventana.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) { cerrar.run(); }
             @Override public void windowClosed(WindowEvent e) {
@@ -291,20 +294,8 @@ public final class ExploradorMapa {
         InputMap entradas = lienzo.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap acciones = lienzo.getActionMap();
 
-        entradas.put(KeyStroke.getKeyStroke("W"), "arriba");
-        entradas.put(KeyStroke.getKeyStroke("A"), "izquierda");
-        entradas.put(KeyStroke.getKeyStroke("S"), "abajo");
-        entradas.put(KeyStroke.getKeyStroke("D"), "derecha");
-        entradas.put(KeyStroke.getKeyStroke("UP"), "arriba");
-        entradas.put(KeyStroke.getKeyStroke("LEFT"), "izquierda");
-        entradas.put(KeyStroke.getKeyStroke("DOWN"), "abajo");
-        entradas.put(KeyStroke.getKeyStroke("RIGHT"), "derecha");
         entradas.put(KeyStroke.getKeyStroke("ESCAPE"), "salir");
-        // Evita que JScrollPane desplace la cámara en vez de mover al jugador.
-        for (String flecha : List.of("UP","DOWN","LEFT","RIGHT")) {
-            KeyStroke tecla = KeyStroke.getKeyStroke(flecha);
-            lienzo.getInputMap(JComponent.WHEN_FOCUSED).put(tecla, entradas.get(tecla));
-        }
+        entradas.put(KeyStroke.getKeyStroke("shift ESCAPE"), "salir");
         {
             entradas.put(KeyStroke.getKeyStroke("PLUS"), "zoom_mas");
             entradas.put(KeyStroke.getKeyStroke("EQUALS"), "zoom_mas");
@@ -332,6 +323,7 @@ public final class ExploradorMapa {
         }
         acciones.put("salir", new AbstractAction() {
             @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                lienzo.pasos.cancelar();
                 if (chat.estaEscribiendo()) chat.cancelarEntrada();
                 else cerrar.run();
             }
@@ -379,11 +371,14 @@ public final class ExploradorMapa {
                         estado.setText("¡Algo se mueve entre la hierba!");
                     }
                     if (evento != null || hayEncuentro || lienzo.salirTrasPaso) cerrar.run();
+                    else lienzo.pasos.continuar();
                 });
                 actualizarEstado(estado, jugador, lienzo, mapa);
             }
         }
         Movimiento movimiento = new Movimiento();
+        lienzo.pasos = new ControlPaso(lienzo, () -> chat.estaEscribiendo() ||
+                resultado.get()!=null || lienzo.salirTrasPaso, movimiento::avanzar);
 
         acciones.put("arriba", new AbstractAction() {
             @Override public void actionPerformed(java.awt.event.ActionEvent e) { movimiento.avanzar(0, -1); }
@@ -1176,6 +1171,7 @@ public final class ExploradorMapa {
         private int direccion = SpriteJugador2D.FRENTE;
         private int pasoSecuencia;
         private int fotogramaPaso;
+        private ControlPaso pasos;
         private boolean moviendo, salirTrasPaso;
         private Timer pasoTimer;
         private Timer ambienteTimer;
@@ -1248,7 +1244,7 @@ public final class ExploradorMapa {
             mirar(dx, dy);
             final double anteriorX = pantallaX, anteriorY = pantallaY;
             final long inicio = System.nanoTime();
-            final long duracion = 138_000_000L; // un paso ~= 138 ms; ~7 tiles/seg
+            final long duracion = pasos.milisegundos() * 1_000_000L;
             jugadorX = x;
             jugadorY = y;
             moviendo = true;
@@ -1270,6 +1266,7 @@ public final class ExploradorMapa {
         }
 
         void detenerTodo() {
+            if (pasos!=null) pasos.cancelar();
             detenerAnimacion();
             if (ambienteTimer != null) ambienteTimer.stop();
             ambienteTimer = null;

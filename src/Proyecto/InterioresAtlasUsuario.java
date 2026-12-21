@@ -27,6 +27,8 @@ public final class InterioresAtlasUsuario {
 
     public static final class Interior {
         private final Tipo tipo;
+        private final boolean estudio;
+        boolean estudio(){return estudio;}
         private final String[][] suelos = new String[ALTO][ANCHO];
         private final String[][] paredes = new String[ALTO][ANCHO];
         private final boolean[][] bloqueado = new boolean[ALTO][ANCHO];
@@ -34,7 +36,8 @@ public final class InterioresAtlasUsuario {
         private final int puertaX=ANCHO/2, puertaY=ALTO-1;
         private final AtlasUsuario16 atlas;
 
-        private Interior(Tipo tipo,AtlasUsuario16 atlas){
+        private Interior(Tipo tipo,AtlasUsuario16 atlas,boolean estudio){
+            this.estudio=estudio;
             this.tipo=tipo;this.atlas=atlas;
         }
         public Tipo tipo(){return tipo;}
@@ -120,7 +123,7 @@ public final class InterioresAtlasUsuario {
 
     static Interior generar(Tipo tipo,AtlasUsuario16 atlas,int variante){
         if(tipo==null||atlas==null)throw new IllegalArgumentException("Interior y atlas requeridos");
-        Interior i=new Interior(tipo,atlas);
+        Interior i=new Interior(tipo,atlas,tipo==Tipo.CASA && variante==3);
         String piso=switch(tipo){
             case CASA -> "PISO_CASA";
             case TIENDA, GIMNASIO, CASINO, GOBIERNO -> "PISO_TIENDA";
@@ -143,12 +146,22 @@ public final class InterioresAtlasUsuario {
 
         switch(tipo){
             case CASA -> {
+                if(i.estudio){
+                    i.mueble(2,3,"CAMA","Descansar y recuperar los PS del equipo.");
+                    i.mueble(7,3,"MAQUINA_AZUL","Abrir el PC del estudio.");
+                    i.mueble(12,3,"ESTANTERIA_GRANDE","Cuaderno de campo · Busca las matas de puntas claras.");
+                    i.mueble(2,8,"MACETA","Una pequeña colección de helechos.");
+                    i.mueble(5,8,"DECORACION","Desde aquí se ve el jardín.");
+                    i.mueble(13,8,"VITRINA","Un terrario con plantas de la región.");
+                    break;
+                }
                 boolean espejo=variante%2!=0;
-                i.mueble(espejo?13:3,3,"CAMA","La colcha está recién planchada.");
+                i.mueble(espejo?13:3,3,"CAMA","Descansar y recuperar los PS del equipo.");
                 i.mueble(espejo?5:10,3,"MESA","Hablar con quien vive aquí.");
-                i.mueble(espejo?13:2,8,"ESTANTERIA","Un diario describe el atajo al sur de Villaverde.");
+                i.mueble(espejo?10:2,8,"ESTANTERIA","Un diario describe el atajo al sur de Villaverde.");
                 i.mueble(espejo?2:14,4,"MACETA","Una planta de hojas aromáticas.");
-                i.mueble(espejo?4:11,8,"DECORACION","Un sofá con cojines bordados.");
+                i.mueble(espejo?4:10,8,"DECORACION","Un sofá con cojines bordados.");
+                i.mueble(14,8,"CORTINA","Subir al estudio de la primera planta.");
                 if(variante==2) i.mueble(6,3,"TERMINAL","Abrir el PC.");
             }
             case CASINO -> {
@@ -170,6 +183,7 @@ public final class InterioresAtlasUsuario {
                 i.mueble(8,3,"MOSTRADOR","Comprar artículos.");
                 i.mueble(2,4,"ESTANTERIA_GRANDE","Productos colocados en la estantería.");
                 i.mueble(12,4,"ESTANTERIA_PEQUENA","Productos para entrenadores.");
+                i.mueble(6,7,"ESTANTERIA_PEQUENA","Comprar artículos para la ruta.");
                 i.mueble(13,8,"VITRINA","Comprar artículos de aventura.");
                 i.mueble(3,8,"CAJA_MADERA","Comprar productos recién llegados.");
             }
@@ -185,7 +199,9 @@ public final class InterioresAtlasUsuario {
                 i.mueble(12,3,"MAQUINA_CENTRO","Curar al equipo.");
                 i.mueble(2,3,"MAQUINA_AZUL","Abrir el PC.");
                 i.mueble(14,8,"TERMINAL","Abrir el PC.");
-                i.mueble(2,8,"MACETA","Planta ornamental.");
+                i.mueble(2,8,"VITRINA","Los peces nadan entre las algas.");
+                i.mueble(5,3,"MACETA","Un helecho recién regado.");
+                i.mueble(10,8,"DECORACION","Una viajera recomienda explorar la Ruta 8.");
                 i.mueble(5,8,"DECORACION","Un banco para los entrenadores.");
             }
         }
@@ -219,54 +235,99 @@ public final class InterioresAtlasUsuario {
                 Dialog.ModalityType.DOCUMENT_MODAL);
         ventana.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         ventana.setLayout(new BorderLayout());
-        JLabel estado=new JLabel(" Camina con WASD/flechas · E para inspeccionar · Esc para salir");
+        JLabel estado=new JLabel(" WASD / flechas · Mayús para correr · E para interactuar · Esc para salir");
         estado.setBorder(BorderFactory.createEmptyBorder(8,10,8,10));
         ventana.add(estado,BorderLayout.NORTH);
-        JPanel lienzo=new JPanel(){
+        class Sala extends JPanel {
+            Interior actual=i;
+            int retornoX, retornoY;
+            final ControlPaso pasos=new ControlPaso(this,()->!ventana.isShowing(),this::avanzar);
+            int origenX, origenY, duracion;
+            long inicio;
+            double avance=1;
+            final Timer animacion=new Timer(12,e->animar());
+            int fase;
+            final Timer ambiente=new Timer(240,e->{fase=(fase+1)%24;repaint();});
+            void avanzar(int dx,int dy){
+                if(animacion.isRunning())return;
+                direccion=orientacion(dx,dy);
+                if(!actual.puedePisar(px+dx,py+dy)){actualizar();return;}
+                origenX=px;origenY=py;
+                px+=dx;py+=dy;
+                paso=1+(secuencia++%2);
+                duracion=pasos.milisegundos();
+                inicio=System.nanoTime();
+                avance=0;
+                animacion.start();
+                actualizar();
+            }
+            void animar(){
+                avance=Math.min(1,(System.nanoTime()-inicio)/(duracion*1_000_000.0));
+                repaint();
+                if(avance<1)return;
+                animacion.stop();
+                paso=0;
+                if(actual.esSalida(px,py)) salir();
+                else pasos.continuar();
+            }
+            void cambiarPlanta(Interior destino,int x,int y){
+                pasos.cancelar();
+                animacion.stop();
+                paso=0;avance=1;
+                actual=destino;px=x;py=y;
+                direccion=destino.estudio()?SpriteJugador2D.ESPALDA:SpriteJugador2D.FRENTE;
+                fondo=ArteInterior.dibujar(actual);
+                ventana.setTitle(actual.estudio() ? titulo+" · Estudio" : titulo);
+                actualizar();
+            }
+            void salir(){
+                pasos.cancelar();
+                if(actual.estudio()) cambiarPlanta(i,retornoX,retornoY);
+                else ventana.dispose();
+            }
+            @Override public void addNotify(){
+                super.addNotify();
+                if(servicio!=null)ambiente.start();
+            }
+            @Override public void removeNotify(){
+                pasos.cancelar();
+                ambiente.stop();
+                animacion.stop();
+                super.removeNotify();
+            }
             int px=ANCHO/2,py=ALTO-2;
             int direccion=SpriteJugador2D.ESPALDA, paso, secuencia;
             final SpriteJugador2D jugador=SpriteJugador2D.enPartida();
-            Mueble objetivo(){return i.muebleCercano(px,py,direccion);}
+            Mueble objetivo(){return actual.muebleCercano(px,py,direccion);}
             void actualizar(){
                 Mueble m=objetivo();
-                estado.setText(m==null ? " "+titulo+" · WASD / flechas · Esc para salir"
+                estado.setText(m==null ? " "+ventana.getTitle()+" · Mayús para correr · Esc para "+(actual.estudio()?"bajar":"salir")
                         : " E / Espacio · "+m.descripcion());
                 repaint();
             }
-            final Timer reposo=new Timer(138, e -> { paso=0; repaint(); });
-            final BufferedImage fondo=servicio==null ? null : ArteInterior.dibujar(i);
+            BufferedImage fondo=servicio==null ? null : ArteInterior.dibujar(i);
             {
-                reposo.setRepeats(false);
+
                 setFocusable(true);
                 setPreferredSize(new Dimension(ANCHO*TILE*ESCALA,ALTO*TILE*ESCALA));
                 javax.swing.InputMap teclas=getInputMap(WHEN_IN_FOCUSED_WINDOW);
-                for(int[] tecla:new int[][]{
-                        {KeyEvent.VK_W,0,-1},{KeyEvent.VK_UP,0,-1},
-                        {KeyEvent.VK_S,0,1},{KeyEvent.VK_DOWN,0,1},
-                        {KeyEvent.VK_A,-1,0},{KeyEvent.VK_LEFT,-1,0},
-                        {KeyEvent.VK_D,1,0},{KeyEvent.VK_RIGHT,1,0}}){
-                    String accion="mover"+tecla[0];
-                    teclas.put(KeyStroke.getKeyStroke(tecla[0],0),accion);
-                    getActionMap().put(accion,new AbstractAction(){
-                        @Override public void actionPerformed(ActionEvent e){
-                            int nx=px+tecla[1],ny=py+tecla[2];
-                            direccion=orientacion(tecla[1],tecla[2]);
-                            if(!i.puedePisar(nx,ny)){paso=0;actualizar();return;}
-                            paso=1+(secuencia++%2);
-                            reposo.restart();
-                            px=nx;py=ny;
-                            if(i.esSalida(px,py))ventana.dispose();
-                            else actualizar();
-                        }
-                    });
-                }
+                teclas.put(KeyStroke.getKeyStroke("shift E"),"interactuar");
+                teclas.put(KeyStroke.getKeyStroke("shift SPACE"),"interactuar");
+                teclas.put(KeyStroke.getKeyStroke("shift ESCAPE"),"salir");
                 teclas.put(KeyStroke.getKeyStroke(KeyEvent.VK_E,0),"interactuar");
                 teclas.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE,0),"interactuar");
                 getActionMap().put("interactuar",new AbstractAction(){
                     @Override public void actionPerformed(ActionEvent e){
+                        pasos.cancelar();
+                        if(animacion.isRunning() && actual.esSalida(px,py))return;
                         Mueble mueble=objetivo();
                         estado.setText(mueble==null?" Nada de interés cerca.":" "+mueble.descripcion());
                         if(mueble!=null && servicio!=null) {
+                            if(mueble.sprite().equals("CORTINA")){
+                                retornoX=px;retornoY=py;
+                                cambiarPlanta(generar(Tipo.CASA,atlas,3),ANCHO/2,ALTO-2);
+                                return;
+                            }
                             servicio.accept(ventana,mueble);
                             SwingUtilities.invokeLater(() -> ventana.requestFocusInWindow());
                         }
@@ -274,7 +335,7 @@ public final class InterioresAtlasUsuario {
                 });
                 teclas.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),"salir");
                 getActionMap().put("salir",new AbstractAction(){
-                    @Override public void actionPerformed(ActionEvent e){ventana.dispose();}
+                    @Override public void actionPerformed(ActionEvent e){salir();}
                 });
             }
             @Override protected void paintComponent(Graphics original){
@@ -288,8 +349,11 @@ public final class InterioresAtlasUsuario {
                     g.translate((getWidth()-ANCHO*TILE*escala)/2,(getHeight()-ALTO*TILE*escala)/2);
                     g.scale(escala,escala);
                     g.drawImage(fondo,0,0,null);
-                    ArteInterior.marcar(g,objetivo());
-                    jugador.pintar(g,direccion,paso,px*TILE,py*TILE,TILE);
+                    ArteInterior.animar(g,actual,fase);
+                    if(avance==1)ArteInterior.marcar(g,objetivo());
+                    int x=(int)Math.round((origenX+(px-origenX)*avance)*TILE);
+                    int y=(int)Math.round((origenY+(py-origenY)*avance)*TILE);
+                    jugador.pintar(g,direccion,paso,x,y,TILE);
                     g.dispose();
                     return;
                 }
@@ -310,14 +374,18 @@ public final class InterioresAtlasUsuario {
                         tam-2*ESCALA,tam-2*ESCALA);
                 g.dispose();
             }
-        };
+        }
+        Sala lienzo=new Sala();
+        ventana.addWindowFocusListener(new java.awt.event.WindowAdapter(){
+            @Override public void windowLostFocus(java.awt.event.WindowEvent e){lienzo.pasos.cancelar();}
+        });
         ventana.add(lienzo,BorderLayout.CENTER);
         JPanel acciones=new JPanel(new GridLayout(1,2,8,0));
         JButton interactuar=new JButton("Interactuar (E)");
-        JButton salir=new JButton("Salir al exterior (Esc)");
+        JButton salir=new JButton("Volver (Esc)");
         interactuar.addActionListener(e -> lienzo.getActionMap().get("interactuar")
                 .actionPerformed(new ActionEvent(lienzo,ActionEvent.ACTION_PERFORMED,"interactuar")));
-        salir.addActionListener(e -> ventana.dispose());
+        salir.addActionListener(e -> lienzo.salir());
         interactuar.setFocusable(false);
         salir.setFocusable(false);
         acciones.add(interactuar);

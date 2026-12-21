@@ -32,7 +32,7 @@ public final class AtlasUsuarioFase2SmokeTest {
         assert VisitaInterior.accion(InterioresAtlasUsuario.Tipo.CASINO,"MESA")==VisitaInterior.Accion.SERVICIO;
         assert VisitaInterior.accion(InterioresAtlasUsuario.Tipo.GOBIERNO,"VITRINA")==VisitaInterior.Accion.MIRAR;
         for(InterioresAtlasUsuario.Tipo tipo:InterioresAtlasUsuario.Tipo.values()){
-            int variantes=tipo==InterioresAtlasUsuario.Tipo.CASA?3:1;
+            int variantes=tipo==InterioresAtlasUsuario.Tipo.CASA?4:1;
             for(int v=0;v<variantes;v++) comprobarSala(atlas,tipo,v);
         }
         System.out.println("AtlasUsuarioFase2SmokeTest: 22 recortes y 6 interiores jugables OK");
@@ -70,7 +70,18 @@ public final class AtlasUsuarioFase2SmokeTest {
             assert visto:"Mueble no accesible desde entrada en "+tipo+": "+mueble.sprite();
             cnt++;
         }
-        assert acciones.contains(VisitaInterior.Accion.SERVICIO): tipo;
+        if(m.estudio()){
+            assert acciones.contains(VisitaInterior.Accion.PC);
+            assert !m.muebleAccesible("CORTINA");
+        }else{
+            assert acciones.contains(VisitaInterior.Accion.SERVICIO): tipo;
+            if(tipo==InterioresAtlasUsuario.Tipo.CASA)assert m.muebleAccesible("CORTINA");
+        }
+        if(tipo==InterioresAtlasUsuario.Tipo.CASA)assert acciones.contains(VisitaInterior.Accion.CURAR);
+        var g=sala.createGraphics();
+        try{
+            for(int fase=0;fase<24;fase++)ArteInterior.animar(g,m,fase);
+        }finally{g.dispose();}
         if(tipo==InterioresAtlasUsuario.Tipo.CENTRO_POKEMON){
             assert acciones.contains(VisitaInterior.Accion.PC);
             assert acciones.contains(VisitaInterior.Accion.CURAR);

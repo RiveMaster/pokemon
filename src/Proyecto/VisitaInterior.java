@@ -36,7 +36,8 @@ final class VisitaInterior {
             case GOBIERNO, GIMNASIO -> objeto.equals("MOSTRADOR") ? Accion.SERVICIO : Accion.MIRAR;
             case CASA -> switch(objeto) {
                 case "MESA" -> Accion.SERVICIO;
-                case "TERMINAL" -> Accion.PC;
+                case "CAMA" -> Accion.CURAR;
+                case "TERMINAL", "MAQUINA_AZUL" -> Accion.PC;
                 default -> Accion.MIRAR;
             };
         };

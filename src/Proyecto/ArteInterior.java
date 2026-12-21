@@ -18,6 +18,7 @@ final class ArteInterior {
         try {
             ArteInterior arte=new ArteInterior(g,sala.tipo());
             arte.suelo();
+            arte.detalles(sala);
             for(Mueble m:sala.muebles()){
                 g.setColor(new Color(24,38,61,64));
                 g.fillRoundRect(m.x()*TILE-1,(m.y()+m.alto())*TILE-6,m.ancho()*TILE+3,9,6,6);
@@ -139,6 +140,7 @@ final class ArteInterior {
             rect(x,32,16,3,0x85a4b0);
         }
         for(int x:new int[]{32,100,188,240}){
+            if(tipo==Tipo.TIENDA)continue;
             if(tipo==Tipo.CASINO || tipo==Tipo.GIMNASIO){
                 caja(x-1,5,18,18,acento);
                 for(int j=0;j<4;j++)rect(x+j*2,23+j,16-4*j,1,acento);
@@ -174,6 +176,122 @@ final class ArteInterior {
             for(int x:new int[]{96,192})for(int y=92;y<164;y+=16)rect(x,y,14,2,acento);
             caja(140,113,24,24,0x51497e);
             emblema(152,125);
+        }
+    }
+
+    private void detalles(Interior sala){
+        // Luz lateral bajo las ventanas y zócalos en sombra.
+        for(int j=0;j<4;j++){
+            g.setColor(new Color(27,39,62,47-j*10));
+            g.fillRect(16+j*2,35,2,157);
+            g.fillRect(270-j*2,35,2,157);
+            g.fillRect(16,35+j*2,256,2);
+        }
+        if(tipo==Tipo.CASA || tipo==Tipo.GOBIERNO){
+            g.setColor(new Color(255,255,194,61));
+            for(int x:new int[]{32,100,188,240})for(int y=0;y<35;y++){
+                g.fillRect(x-y/3,35+y,7,1);
+                g.fillRect(x+9-y/3,35+y,7,1);
+            }
+        }
+        switch(tipo){
+            case CASA -> {
+                if(sala.estudio()){
+                    alfombra(78,96,134,54,0x596597,0xffd69a);
+                    // Mapa mural de rutas entre lagos y montañas.
+                    caja(115,3,68,28,0xae764c);
+                    rect(118,5,62,23,0xa5cc7e);
+                    rect(118,19,15,9,AGUA);
+                    rect(128,24,17,4,AGUA);
+                    for(int j=0;j<6;j++){
+                        rect(155-j,7+j,1+j*2,1,0x826859);
+                        rect(165-j,9+j,1+j*2,1,0x826859);
+                    }
+                    rect(124,12,20,2,LUZ);rect(144,12,2,10,LUZ);rect(144,21,28,2,LUZ);
+                    for(int x:new int[]{124,144,170})caja(x-2,x==124?10:19,6,6,0xdf5347);
+                    for(int x=88;x<208;x+=12)rect(x,106,5,2,ORO);
+                }else{
+                    for(int x:new int[]{91,182}){
+                        caja(x,6,34,21,0xad6d43);
+                        rect(x+2,8,30,16,AGUA);
+                        rect(x+22,10,5,5,LUZ);
+                        for(int j=0;j<11;j++)rect(x+14-j,13+j,1+2*j,1,0x44875c);
+                        rect(x+2,21,30,3,0x8db952);
+                    }
+                }
+            }
+            case TIENDA -> {
+                for(int x:new int[]{24,184}){
+                    caja(x-1,3,66,20,0x28517a);
+                    for(int j=0;j<8;j++){
+                        int u=x+j*8, c=j%2==0?0x4c9fd6:LUZ;
+                        rect(u,5,8,13,c);
+                        rect(u+1,18,6,3,c);
+                        rect(u,14,8,2,j%2==0?0x3977ae:0xe6b980);
+                    }
+                }
+            }
+            case CENTRO_POKEMON -> {
+                for(int x:new int[]{60,203}){
+                    caja(x,7,29,14,0x234963);
+                    rect(x+2,14,8,1,AGUA);rect(x+10,10,1,5,AGUA);
+                    rect(x+11,12,1,6,AGUA);rect(x+12,14,14,1,AGUA);
+                }
+            }
+            case GIMNASIO -> {
+                for(int d:new int[]{-1,1}){
+                    for(int n=-25;n<=25;n++){
+                        int y=(int)Math.round(Math.sqrt(625-n*n));
+                        rect(152+n,125+d*y,2,2,LUZ);
+                        rect(152+d*y,125+n,2,2,LUZ);
+                    }
+                    for(int x:new int[]{53,223})for(int j=0;j<3;j++)
+                        rect(x,38+j*5,25,2,j==1?ORO:0xa897dc);
+                }
+            }
+            case CASINO -> {
+                for(int x:new int[]{16,230})for(int y=37;y<190;y++){
+                    int w=8+Math.abs(110-y)/5;
+                    rect(x==16?16:272-w,y,w,1,0x77203e);
+                    for(int j=3;j<w;j+=7)rect(x==16?16+j:271-j,y,2,1,0xb7495c);
+                }
+            }
+            case GOBIERNO -> {
+                for(int x:new int[]{18,250}){
+                    caja(x,32,20,12,0xc0ad99);
+                    for(int j=0;j<3;j++)rect(x+2+j*6,33,3,9,LUZ);
+                    caja(x-1,43,22,4,0xeac88c);
+                }
+            }
+        }
+    }
+
+    /** Detalles ambientales animados sin volver a generar los suelos. */
+    static void animar(Graphics2D g,Interior sala,int fase){
+        ArteInterior a=new ArteInterior(g,sala.tipo());
+        for(Mueble m:sala.muebles()){
+            int x=m.x()*TILE,y=m.y()*TILE;
+            switch(m.sprite()){
+                case "TERMINAL","MAQUINA_AZUL","MAQUINA_CENTRO" ->
+                        a.rect(x+22,y+m.alto()*16-8,4,2,fase%4<2?0x79ff9b:0x39727c);
+                case "VITRINA" -> {
+                    if(sala.tipo()==Tipo.CENTRO_POKEMON){
+                        int n=fase<12?fase:23-fase;
+                        a.rect(x+7+n,y+11,6,3,ORO);
+                        a.rect(x+(fase<12?5:12)+n,y+10,2,5,0xf57b42);
+                        a.rect(x+20,y+18-fase%13,2,2,LUZ);
+                    }else if(fase%8<3){
+                        a.rect(x+22,y+6,5,1,LUZ);
+                        a.rect(x+24,y+4,1,5,LUZ);
+                    }
+                }
+                case "MESA" -> {
+                    if(sala.tipo()==Tipo.CASINO){
+                        double angulo=fase*Math.PI/12;
+                        a.rect(x+13+(int)(8*Math.cos(angulo)),y+25+(int)(8*Math.sin(angulo)),2,2,LUZ);
+                    }
+                }
+            }
         }
     }
 
@@ -300,6 +418,18 @@ final class ArteInterior {
                 rect(6,h-6,13,2,TINTA);
                 rect(22,h-6,4,2,ORO);
             }
+            case "CORTINA" -> {
+                caja(1,1,30,46,0x824831);
+                for(int j=0;j<7;j++){
+                    int v=3+j*6;
+                    rect(5,v,22,5,0x9a583a);
+                    rect(5,v,22,3,0xf6be7b);
+                    rect(5,v,22,1,LUZ);
+                    if(j%2==0)for(int u:new int[]{1,27})caja(u,v,4,6,ORO);
+                }
+                for(int j=0;j<5;j++)rect(15-j,17+j,2+j*2,1,TINTA);
+                rect(14,22,4,5,TINTA);
+            }
             case "DECORACION" -> {
                 for(int j:new int[]{5,39})rect(j,26,4,6,TINTA);
                 caja(2,2,44,26,acento);
@@ -308,6 +438,10 @@ final class ArteInterior {
                     caja(4+j*14,17,13,8,tipo==Tipo.CASA?0xffbe80:0xb6d5e0);
                 }
                 for(int j:new int[]{0,42})caja(j,13,6,14,acento);
+                if(tipo==Tipo.CENTRO_POKEMON && m.x()==10){
+                    persona(24,2);
+                    for(int j:new int[]{18,25})caja(j,19,6,7,0x404778);
+                }
             }
             case "CAJA_MADERA" -> {
                 for(int j:new int[]{0,24}){
@@ -325,6 +459,13 @@ final class ArteInterior {
                     caja(10,6,12,11,ORO);
                     rect(14,15,4,5,ORO);
                     rect(9,20,14,2,ORO);
+                }else if(tipo==Tipo.CENTRO_POKEMON || tipo==Tipo.CASA){
+                    rect(4,5,24,18,tipo==Tipo.CASA?0x82c38e:0x4398b4);
+                    rect(4,21,24,2,ORO);
+                    for(int u:new int[]{6,10,21,24}){
+                        rect(u,13+u%5,2,8-u%5,0x2a7552);
+                        rect(u-1,12+u%5,3,3,0x90d764);
+                    }
                 }else emblema(16,14);
                 rect(5,4,2,7,LUZ);
                 rect(5,27,22,2,ORO);
@@ -353,7 +494,7 @@ final class ArteInterior {
                 rect(5,15,22,3,AGUA);
             }
             default -> {
-                if(tipo==Tipo.GOBIERNO){libros(48);break;}
+                if(tipo==Tipo.GOBIERNO || tipo==Tipo.CASA){libros(48);break;}
                 int w=m.sprite().startsWith("ESTANTERIA_")?46:30;
                 caja(1,0,w,31,0xb27550);
                 for(int j=4;j<=16;j+=12){
