@@ -14,7 +14,7 @@ Desde la plaza de Villaverde, sube por la avenida hasta el cartel **SAFARI** en 
 
 ![Entrada al norte de Villaverde](docs/AccesoSafari.png)
 
-La reserva ocupa 72 × 48 casillas y solo tiene encuentros salvajes. Lleva tus propias Poké Balls. El nivel de los encuentros se ajusta al de tu Pokémon activo. Busca hierba alta en el bosque del oeste, junto a la laguna central o en la pradera del este. Cada hábitat favorece tipos distintos.
+La reserva ocupa 72 × 48 casillas y solo tiene encuentros salvajes. Cada Pokémon salvaje del Safari tiene **al menos un IV perfecto (31)**. Una de las seis estadísticas se elige al azar y las otras cinco también pueden alcanzar 31. Lleva tus propias Poké Balls. El nivel de los encuentros se ajusta al de tu Pokémon activo. Busca hierba alta en el bosque del oeste, junto a la laguna central o en la pradera del este. Cada hábitat favorece tipos distintos.
 
 ![Reserva con bosque, laguna y pradera](docs/Safari.png)
 

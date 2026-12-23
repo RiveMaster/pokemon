@@ -33,6 +33,13 @@ final class ZonaSafari {
         return x<24 ? Habitat.BOSQUE : x<48 ? Habitat.LAGUNA : Habitat.PRADERA;
     }
 
+    static PokemonLuchador crearSalvaje(PokemonBase base,int nivel,Random azar){
+        int[] ivs=new int[6];
+        int perfecto=azar.nextInt(ivs.length);
+        for(int i=0;i<ivs.length;i++) ivs[i]=i==perfecto ? 31 : azar.nextInt(32);
+        return new PokemonLuchador(base,nivel,ivs,GeneticaPokemon.sexoAleatorio(base));
+    }
+
     static void visitar(Scanner sc,Jugador jugador){
         if(!UIJuego.disponible())return;
         if(!jugador.equipoVM()){
@@ -47,6 +54,7 @@ final class ZonaSafari {
             }
             if(!UIJuego.confirmar("Zona Safari","¿Pagar "+PRECIO+" € por "+MINUTOS+" minutos reales?\n"
                     +"El tiempo sigue corriendo durante los combates y al salir.\n"
+                    +"Cada Pokémon tiene al menos un IV de 31.\n"
                     +"Usa tus propias Poké Balls. Saldo actual: "+jugador.getDinero()+" €."))return;
         }
         MundoContinuo reserva=MundoContinuo.safari(jugador.getGeneracion());
@@ -63,7 +71,7 @@ final class ZonaSafari {
             int nivel=Math.max(2,Math.min(100,activo.getNivel()+AZAR.nextInt(5)-2));
             PokemonBase base=jugador.getGeneracion().aleatorio(habitat(inicio.x).tipos,nivel,AZAR);
             if(jugador.tiempoSafari(System.currentTimeMillis())==0)break;
-            Combate.combateSalvaje(jugador,activo,new PokemonLuchador(base,nivel),sc);
+            Combate.combateSalvaje(jugador,activo,crearSalvaje(base,nivel,AZAR),sc);
             if(!jugador.equipoVM()){
                 jugador.curarEquipoTotal();
                 UIJuego.mensaje("Zona Safari","Tu equipo se ha debilitado. Regresas a Villaverde.");

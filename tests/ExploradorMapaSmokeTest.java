@@ -75,6 +75,7 @@ public final class ExploradorMapaSmokeTest {
         comprobar(jugador.getPosicionMapa("RUTA1")[0] == 7,
                 "la posición devuelta no permite modificar el estado interno");
 
+        probarIVsSafari(normal);
         probarPase(jugador);
         probarMundo(jugador);
         javax.swing.SwingUtilities.invokeAndWait(ExploradorMapaSmokeTest::probarTeclas);
@@ -154,6 +155,25 @@ public final class ExploradorMapaSmokeTest {
         } finally {
             javax.swing.SwingUtilities.invokeAndWait(lienzo::detenerTodo);
         }
+    }
+
+    private static void probarIVsSafari(PokemonBase base) {
+        var azar=new java.util.Random(777);
+        boolean[] perfectoUnico=new boolean[6];
+        boolean varios=false;
+        for(int n=0;n<1000;n++){
+            int[] ivs=ZonaSafari.crearSalvaje(base,10,azar).getIVs();
+            int perfectos=0, indice=-1;
+            for(int i=0;i<ivs.length;i++){
+                comprobar(ivs[i]>=0 && ivs[i]<=31,"IV fuera de rango");
+                if(ivs[i]==31){perfectos++;indice=i;}
+            }
+            comprobar(perfectos>=1,"encuentro Safari sin IV perfecto");
+            if(perfectos==1) perfectoUnico[indice]=true;
+            else varios=true;
+        }
+        for(boolean visto:perfectoUnico) comprobar(visto,"el IV garantizado debe variar");
+        comprobar(varios,"el Safari debe permitir varios IV perfectos");
     }
 
     private static void probarPase(Jugador jugador) throws Exception {
