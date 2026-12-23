@@ -72,6 +72,20 @@ final class MundoContinuo {
         return new MundoContinuo(partes, (regional ? "REGION:GEN" : "MUNDO:GEN") + gen.getNumero(), regional);
     }
 
+    static MundoContinuo safari(Generacion gen) {
+        var tema=CatalogoMapasGeneracionales.obtener(gen,1);
+        var region=new CatalogoMapasGeneracionales.Mapa(gen,1,"SAFARI_"+gen.getNumero(),
+                "Zona Safari","SAFARI",tema.semilla()+4731);
+        var datos=ExploradorMapa.convertir(MapasRegion2D.generar(region,null,true,true,2));
+        return new MundoContinuo(List.of(new Tramo(null,region,datos,0,0)),
+                "SAFARI:GEN"+gen.getNumero(),false);
+    }
+
+    boolean esSafari() {
+        return tramos.size()==1 && tramos.get(0).region!=null
+                && "SAFARI".equals(tramos.get(0).region.bioma());
+    }
+
     static MundoContinuo atlas(Generacion gen) {
         List<Tramo> partes = new ArrayList<>();
         var regiones = new ArrayList<>(CatalogoMapasGeneracionales.listar(gen));
@@ -104,7 +118,7 @@ final class MundoContinuo {
 
     boolean hierbaDeRuta(int x, int y) {
         Tramo t = en(x,y);
-        return t != null && t.ruta() && t.datos.esHierba(x-t.x,y-t.y);
+        return t != null && (t.ruta() || esSafari()) && t.datos.esHierba(x-t.x,y-t.y);
     }
 
     String eventoEn(int x, int y) {
@@ -126,6 +140,7 @@ final class MundoContinuo {
     }
 
     void registrar(Jugador jugador, int x, int y) {
+        if (esSafari()) return;
         Tramo t = en(x,y);
         if (t.lugar != null) jugador.setUbicacion(t.lugar);
         jugador.guardarPosicionMapa(t.id(),x-t.x,y-t.y);

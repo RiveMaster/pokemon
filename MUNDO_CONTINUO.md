@@ -8,6 +8,20 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Zona Safari
+
+Desde la plaza de Villaverde, sube por la avenida hasta el cartel **SAFARI** en el borde norte. Pisa el portón y confirma el pago de **500 €**. El pase dura **20 minutos de reloj**. Si sales por la puerta sur o pulsas Esc, puedes volver a entrar con el tiempo restante sin pagar de nuevo.
+
+![Entrada al norte de Villaverde](docs/AccesoSafari.png)
+
+La reserva ocupa 72 × 48 casillas y solo tiene encuentros salvajes. Lleva tus propias Poké Balls. El nivel de los encuentros se ajusta al de tu Pokémon activo. Busca hierba alta en el bosque del oeste, junto a la laguna central o en la pradera del este. Cada hábitat favorece tipos distintos.
+
+![Reserva con bosque, laguna y pradera](docs/Safari.png)
+
+El contador se pone rojo durante el último minuto. El tiempo sigue pasando en combate y fuera de la reserva. Si guardas la partida, se conserva la fecha de caducidad aunque cierres el juego. Al agotarse el tiempo vuelves a Villaverde. Puedes terminar un combate que ya había empezado. La reserva tiene su propia sala multijugador por generación y cada jugador paga su entrada.
+
+El portón se genera en el mapa base de aventura. La distribución lineal con mapas personalizados conserva sus accesos originales.
+
 ## Qué se carga
 
 La aventura usa el recorrido de Studio, con 23 lugares y 216 × 192 casillas en cuatro filas conectadas en la configuración base. El primer acceso prepara el recorrido completo de la generación activa. Las siguientes visitas reutilizan esos datos. La cámara pinta únicamente el área visible. Al cambiar de generación se genera el recorrido correspondiente.

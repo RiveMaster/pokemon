@@ -292,12 +292,18 @@ public final class MapasRegion2D {
             else if(v==2)e.sueloFondo(x,y,e.claro);
         }
 
+        if ("SAFARI".equals(mapa.bioma())) {
+            reserva(e);
+            aplicarCaminosConectados(e);
+            return new Resultado(e);
+        }
         if (columnas>0) {
             e.rnd.setSeed(mapa.semilla() + 7919L * ubicacion.ordinal());
             if (Mapa.zonaDe(ubicacion)!=null) rutaAbierta(e,ubicacion);
             else {
                 ciudad(e,ubicacion);
                 parque(e);
+                if(ubicacion==Ubicacion.VILLAVERDE) porton(e,18,0,ZonaSafari.ENTRADA);
             }
             aplicarCaminosConectados(e);
             return new Resultado(e);
@@ -486,6 +492,58 @@ public final class MapasRegion2D {
         }
     }
 
+    private static void reserva(Estado e){
+        // Bosque al oeste, humedal en el centro y pradera al este.
+        for(int y=6;y<e.h;y+=12)for(int x=6;x<e.w;x+=12)
+            mancha(e,x,y,5+e.rnd.nextInt(3),4+e.rnd.nextInt(3),e.tallo);
+        for(int y=4;y<e.h;y+=9){
+            mancha(e,4+e.rnd.nextInt(17),y,4,3,e.arbol);
+            mancha(e,52+e.rnd.nextInt(15),y,3,2,e.flores);
+        }
+        mancha(e,36,22,10,9,e.agua);
+        mancha(e,36,7,6,3,e.agua);
+        mancha(e,56,35,5,3,e.agua);
+        mancha(e,62,12,4,3,e.arbol);
+        senda(e,36,47,36,35,24,35,24,11,48,11,48,35,36,35);
+        senda(e,24,21,11,21,11,34,24,34);
+        senda(e,48,16,61,16,61,27,48,27);
+        for(int y=0;y<e.h;y++)for(int x=0;x<e.w;x++){
+            if(x!=0 && x!=e.w-1 && y!=0 && y!=e.h-1)continue;
+            e.dejarPaso(x,y);
+            e.capas[1][e.pos(x,y)]=-1;
+            e.solido(x,y,(x+y)%3==0 ? e.arbol2 : e.arbol);
+        }
+        porton(e,e.w/2,e.h-1,ZonaSafari.SALIDA);
+    }
+
+    /** Un solo cartel sobre las dos casillas transitables del acceso. */
+    private static void porton(Estado e,int centro,int y,String evento){
+        BufferedImage rotulo=new BufferedImage(64,32,BufferedImage.TYPE_INT_ARGB);
+        var g=rotulo.createGraphics();
+        g.setColor(new java.awt.Color(0x48342b));
+        g.fillRect(1,2,62,21);
+        g.fillRect(4,20,6,12);
+        g.fillRect(54,20,6,12);
+        g.setColor(new java.awt.Color(0xd39855));
+        g.fillRect(3,3,58,18);
+        g.fillRect(5,22,3,10);
+        g.fillRect(55,22,3,10);
+        g.setColor(new java.awt.Color(0x20533d));
+        g.fillRect(5,5,54,14);
+        g.setColor(new java.awt.Color(0xffedac));
+        g.setFont(new java.awt.Font("Monospaced",java.awt.Font.BOLD,13));
+        g.drawString(evento.equals(ZonaSafari.ENTRADA)?"SAFARI":"SALIDA",8,16);
+        g.dispose();
+        for(int j=0;j<2;j++){
+            int x=centro-1+j;
+            e.dejarPaso(x,y);
+            e.capas[2][e.pos(x,y)]=e.paleta.size();
+            e.paleta.add(rotulo.getSubimage(j*32,0,32,32));
+            e.tipos.add(NORMAL);
+            e.puertas.add(new Puerta(x,y,evento));
+        }
+    }
+
     private static void parque(Estado e) {
         for (int lado : new int[]{-1,1}) {
             int x=18+lado*(8+e.rnd.nextInt(3));
@@ -505,6 +563,7 @@ public final class MapasRegion2D {
             if (dx*dx+dy*dy>0.85+e.rnd.nextDouble()*0.3) continue;
             int i=e.pos(x,y);
             if (e.colisiones[i]) continue;
+            if (tile==e.flores && e.hierba[i]) continue;
             if (tile==e.tallo) e.hierba(x,y);
             else if (tile==e.flores) e.suelo(x,y,e.flores);
             else {

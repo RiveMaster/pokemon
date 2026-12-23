@@ -13,6 +13,10 @@ public class Villaverde {
     }
 
     static Ubicacion resolver(Scanner sc, Jugador jugadorCompleto, ExploradorMapa.Resultado resultado) {
+        if (ZonaSafari.ENTRADA.equals(resultado.getEvento())) {
+            ZonaSafari.visitar(sc,jugadorCompleto);
+            return Ubicacion.VILLAVERDE;
+        }
         if (resultado.getEvento() != null) {
             VisitaInterior.entrar(sc, jugadorCompleto, resultado.getEvento(),
                     () -> atenderEdificio(sc, jugadorCompleto, resultado.getEvento()));

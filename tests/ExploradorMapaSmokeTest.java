@@ -75,6 +75,7 @@ public final class ExploradorMapaSmokeTest {
         comprobar(jugador.getPosicionMapa("RUTA1")[0] == 7,
                 "la posición devuelta no permite modificar el estado interno");
 
+        probarPase(jugador);
         probarMundo(jugador);
         javax.swing.SwingUtilities.invokeAndWait(ExploradorMapaSmokeTest::probarTeclas);
         probarPasoSwing(jugador);
@@ -155,12 +156,54 @@ public final class ExploradorMapaSmokeTest {
         }
     }
 
+    private static void probarPase(Jugador jugador) throws Exception {
+        long inicio=1_800_000_000_000L, fin=inicio+1_200_000;
+        jugador.setDinero(499);
+        comprobar(!jugador.comprarSafari(inicio) && jugador.getDinero()==499,"saldo insuficiente");
+        jugador.setDinero(500);
+        comprobar(jugador.comprarSafari(inicio) && jugador.getDinero()==0,"precio del pase");
+        comprobar("20:00".equals(ZonaSafari.reloj(jugador.tiempoSafari(inicio))),"duración inicial");
+        jugador.setDinero(500);
+        comprobar(jugador.comprarSafari(inicio+600_000) && jugador.getDinero()==500,"doble cobro");
+        var bytes=new java.io.ByteArrayOutputStream();
+        try(var out=new java.io.ObjectOutputStream(bytes)){out.writeObject(jugador);}
+        try(var in=new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))){
+            var copia=(Jugador)in.readObject();
+            comprobar(copia.tiempoSafari(fin-1)==1 && "00:01".equals(ZonaSafari.reloj(1)),"pase al cargar");
+            comprobar(copia.tiempoSafari(fin)==0 && copia.tiempoSafari(fin+1)==0,"caducidad del pase");
+            comprobar(copia.comprarSafari(fin) && copia.getDinero()==0,"renovación");
+        }
+    }
+
+    private static void probarSafari(Generacion gen,Jugador jugador){
+        var m=MundoContinuo.safari(gen);
+        comprobar(m.esSafari() && m.ancho==72 && m.alto==48,"reserva");
+        comprobar(ZonaSafari.SALIDA.equals(m.eventoEn(36,47)),"salida");
+        var visitado=recorrer(m,true,36,45);
+        int[] zonas=new int[3];
+        for(int y=0;y<m.alto;y++) for(int x=0;x<m.ancho;x++){
+            if(!m.hierbaDeRuta(x,y))continue;
+            comprobar(m.puedePisar(x,y,false) && !m.esAgua(x,y),"hierba en obstáculos");
+            if(visitado[y][x])zonas[ZonaSafari.habitat(x).ordinal()]++;
+        }
+        comprobar(visitado[47][36] && visitado[47][35],"salida inaccesible");
+        for(int n:zonas)comprobar(n>=150,"hábitat sin hierba accesible");
+        jugador.setUbicacion(Ubicacion.VILLAVERDE);
+        jugador.guardarPosicionMapa("VILLAVERDE",18,1);
+        m.registrar(jugador,36,45);
+        comprobar(jugador.getUbicacion()==Ubicacion.VILLAVERDE &&
+                jugador.getPosicionMapa("VILLAVERDE")[1]==1,"se perdió el retorno");
+    }
+
     private static void probarMundo(Jugador jugador) {
         for (Generacion gen : Generacion.values()) {
             MundoContinuo mundo = MundoContinuo.aventura(gen);
             comprobar(mundo.tramos.size() == Mapa.getRecorrido().size(), "faltan lugares de la aventura");
             comprobar(mundo.ancho == 216 && mundo.alto == 192, "dimensiones de la aventura base");
             comprobarRegion(mundo, jugador);
+            comprobar(ZonaSafari.ENTRADA.equals(mundo.eventoEn(18,0)) &&
+                    ZonaSafari.ENTRADA.equals(mundo.eventoEn(17,0)),"portón norte");
+            probarSafari(gen,jugador);
             jugador.setUbicacion(Ubicacion.NAVA);
             MundoContinuo atlas = MundoContinuo.atlas(gen);
             comprobar(atlas.tramos.size() == 12, "el atlas debe incluir las dos regiones nuevas");
@@ -171,10 +214,14 @@ public final class ExploradorMapaSmokeTest {
     }
 
     private static boolean[][] recorrer(MundoContinuo mundo, boolean permitirHierba) {
+        return recorrer(mundo,permitirHierba,18,12);
+    }
+
+    private static boolean[][] recorrer(MundoContinuo mundo, boolean permitirHierba,int inicioX,int inicioY) {
         boolean[][] visto = new boolean[mundo.alto][mundo.ancho];
         var cola = new java.util.ArrayDeque<java.awt.Point>();
-        cola.add(new java.awt.Point(18,12));
-        visto[12][18]=true;
+        cola.add(new java.awt.Point(inicioX,inicioY));
+        visto[inicioY][inicioX]=true;
         int[][] pasos={{1,0},{-1,0},{0,1},{0,-1}};
         while (!cola.isEmpty()) {
             var p=cola.remove();
@@ -209,7 +256,7 @@ public final class ExploradorMapaSmokeTest {
             for (int j=t.y();j<t.y()+t.datos().alto;j++) for (int i=x;i<x+t.datos().ancho;i++) {
                 comprobar(mundo.en(i,j)==t, "tramos solapados");
                 if (mundo.eventoEn(i,j)!=null) {
-                    puertas++;
+                    if(!ZonaSafari.ENTRADA.equals(mundo.eventoEn(i,j)))puertas++;
                     comprobar(seguro[j][i] && seguro[j+1][i], "puerta inaccesible "+t.nombre());
                 }
                 if (mundo.hierbaDeRuta(i,j)) {

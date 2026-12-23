@@ -115,6 +115,12 @@ public final class ExploradorMapa {
         String mapaId = regional == null ? ubicacion.name() : regional.id();
         MundoContinuo mapa = mundo(jugador.getGeneracion(), regional != null);
         Point inicio = mapa.inicio(jugador, mapaId);
+        return explorarDesde(jugador,mapa,inicio);
+    }
+
+    static Resultado explorarDesde(Jugador jugador,MundoContinuo mapa,Point inicio) {
+        if (mapa.esSafari() && jugador.tiempoSafari(System.currentTimeMillis())==0)
+            return new Resultado(false,inicio.x,inicio.y);
         mapa.registrar(jugador, inicio.x, inicio.y);
         SpriteJugador2D jugadorSprite = SpriteJugador2D.enPartida();
 
@@ -158,7 +164,9 @@ public final class ExploradorMapa {
                 mapa.red);
         JScrollPane desplazamiento = new JScrollPane(lienzo);
         desplazamiento.getViewport().setBackground(new Color(30, 35, 35));
-        ventana.add(estado, BorderLayout.NORTH);
+        JPanel cabecera=new JPanel(new BorderLayout());
+        cabecera.add(estado,BorderLayout.CENTER);
+        ventana.add(cabecera,BorderLayout.NORTH);
         ventana.add(desplazamiento, BorderLayout.CENTER);
         JPanel controles = new JPanel(new BorderLayout(8, 4));
         controles.setBackground(new Color(239, 245, 250));
@@ -226,6 +234,29 @@ public final class ExploradorMapa {
             ventana.dispose();
         };
 
+        if (mapa.esSafari()) {
+            JLabel reloj=new JLabel();
+            reloj.setOpaque(true);
+            reloj.setForeground(Color.WHITE);
+            reloj.setFont(new Font(Font.MONOSPACED,Font.BOLD,18));
+            reloj.setBorder(BorderFactory.createEmptyBorder(5,12,5,12));
+            cabecera.add(reloj,BorderLayout.EAST);
+            Timer cuenta=new Timer(200,e->{
+                long ms=jugador.tiempoSafari(System.currentTimeMillis());
+                reloj.setText(ZonaSafari.reloj(ms));
+                reloj.setBackground(ms<=60_000 ? new Color(166,49,39) : new Color(24,104,75));
+                if(ms==0){
+                    ((Timer)e.getSource()).stop();
+                    cerrar.run();
+                }
+            });
+            cuenta.setInitialDelay(0);
+            ventana.addWindowListener(new WindowAdapter(){
+                @Override public void windowClosed(WindowEvent e){cuenta.stop();}
+            });
+            cuenta.start();
+            ayuda.setText("WASD / flechas · Mayús para correr · Hierba alta para capturar · Esc para salir del safari");
+        }
         actualizarEstado(estado, jugador, lienzo, mapa);
         RedLAN redInicial = RedLAN.actual();
         if (redInicial != null && redInicial.estaConectada())
@@ -334,6 +365,10 @@ public final class ExploradorMapa {
             void avanzar(int dx, int dy) {
                 // WASD, flechas y Esc se reservan al campo de texto al pulsar T.
                 if (resultado.get()!=null || chat.estaEscribiendo() || lienzo.estaMoviendo()) return;
+                if(mapa.esSafari() && jugador.tiempoSafari(System.currentTimeMillis())==0){
+                    cerrar.run();
+                    return;
+                }
                 lienzo.mirar(dx, dy);
                 MapaCanvas.Posicion p = lienzo.getPosicion();
                 int nx = p.x + dx, ny = p.y + dy;
@@ -399,6 +434,18 @@ public final class ExploradorMapa {
         MapaCanvas.Posicion p = lienzo.getPosicion();
         var tramo = mapa.en(p.x,p.y);
         String agua = jugador.puedeNavegarAgua() ? "Puedes cruzar agua." : "No puedes cruzar agua todavía.";
+        if(mapa.esSafari()){
+            etiqueta.setText("  Zona Safari · "+ZonaSafari.habitat(p.x).nombre+
+                    (mapa.hierbaDeRuta(p.x,p.y) ? " · Hierba alta" : ""));
+            return;
+        }
+        if(tramo.lugar()==Ubicacion.VILLAVERDE && ZonaSafari.ENTRADA.equals(tramo.datos().eventoEn(18,0))
+                && p.y-tramo.y()<=13 && Math.abs(p.x-tramo.x()-18)<=4){
+            long ms=jugador.tiempoSafari(System.currentTimeMillis());
+            etiqueta.setText("  Villaverde · ↑ Zona Safari · "+(ms>0 ? "Pase activo"
+                    : ZonaSafari.PRECIO+" € por "+ZonaSafari.MINUTOS+" minutos"));
+            return;
+        }
         etiqueta.setText("  " + tramo.nombre() + "  ·  Posición global " + (p.x + 1) + ", " + (p.y + 1)
                 + "  ·  " + (mapa.hierbaDeRuta(p.x,p.y) ? "Hierba alta · Posible encuentro" : agua));
     }

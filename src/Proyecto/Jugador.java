@@ -26,6 +26,19 @@ public class Jugador implements Serializable {
     private static List<PokemonLuchador> equipo = new ArrayList<>();
     private static List<PokemonLuchador> pc = new ArrayList<>();
     private int dinero;
+    // Fecha absoluta en milisegundos. Una partida antigua empieza sin pase.
+    private long safariHasta;
+
+    long tiempoSafari(long ahora) {
+        return Math.max(0L,safariHasta-ahora);
+    }
+
+    boolean comprarSafari(long ahora) {
+        if (tiempoSafari(ahora)>0) return true;
+        if (!gastarDinero(ZonaSafari.PRECIO)) return false;
+        safariHasta=ahora+ZonaSafari.DURACION;
+        return true;
+    }
     private Rival rival;
     private int encuentroActual;
     private boolean mamaVisitada;
