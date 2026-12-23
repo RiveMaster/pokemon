@@ -66,17 +66,17 @@ final class MundoContinuo {
         for (int i=0;i<orden.size();i++) {
             Ubicacion lugar = orden.get(i);
             int columnas = !regional ? 0 : i == orden.size()-2 ? 2 : 1;
-            MapaDatos datos = ExploradorMapa.cargarMapa(lugar, gen, i>0, i+1<orden.size(), columnas);
+            MapaDatos datos = ExploradorMapa.cargarMapa(lugar, gen, i>0, i+1<orden.size(), columnas, (i/COLUMNAS)%2==1);
             partes.add(new Tramo(lugar, null, datos, 0, 0));
         }
-        return new MundoContinuo(partes, (regional ? "REGION60:GEN" : "MUNDO:GEN") + gen.getNumero(), regional);
+        return new MundoContinuo(partes, (regional ? "REGION60R:GEN" : "MUNDO:GEN") + gen.getNumero(), regional);
     }
 
     static MundoContinuo safari(Generacion gen) {
         var tema=CatalogoMapasGeneracionales.obtener(gen,1);
         var region=new CatalogoMapasGeneracionales.Mapa(gen,1,"SAFARI_"+gen.getNumero(),
                 "Zona Safari","SAFARI",tema.semilla()+4731);
-        var datos=ExploradorMapa.convertir(MapasRegion2D.generar(region,null,true,true,2));
+        var datos=ExploradorMapa.convertir(MapasRegion2D.generar(region,null,true,true,2,false));
         return new MundoContinuo(List.of(new Tramo(null,region,datos,0,0)),
                 "SAFARI:GEN"+gen.getNumero(),false);
     }

@@ -257,11 +257,11 @@ public final class MapasRegion2D {
 
     static Resultado generar(CatalogoMapasGeneracionales.Mapa mapa, Ubicacion ubicacion,
                               boolean oeste, boolean este) {
-        return generar(mapa,ubicacion,oeste,este,0);
+        return generar(mapa,ubicacion,oeste,este,0,false);
     }
 
     static Resultado generar(CatalogoMapasGeneracionales.Mapa mapa, Ubicacion ubicacion,
-                              boolean oeste, boolean este, int columnas) {
+                              boolean oeste, boolean este, int columnas, boolean rioNorte) {
         if(mapa==null)throw new IllegalArgumentException("Mapa regional requerido");
         Estado e=new Estado(mapa,oeste,este,columnas);
         int variacion=mapa.generacion().getNumero()*7+mapa.indice()*13;
@@ -301,12 +301,14 @@ public final class MapasRegion2D {
         }
         if (columnas>0) {
             e.rnd.setSeed(mapa.semilla() + 7919L * ubicacion.ordinal());
-            if (Mapa.zonaDe(ubicacion)!=null) rutaAbierta(e,ubicacion);
+            boolean ruta=Mapa.zonaDe(ubicacion)!=null;
+            boolean[] cauce=new boolean[e.w*e.h];
+            if (ruta) rutaAbierta(e,ubicacion,cauce,rioNorte);
             else {
                 localidad(e,ubicacion);
                 if(ubicacion==Ubicacion.VILLAVERDE) porton(e,EJE_X,0,ZonaSafari.ENTRADA);
             }
-            aplicarCaminosConectados(e);
+            rio(e,cauce,rioNorte,ruta);
             return new Resultado(e);
         }
 
@@ -453,7 +455,7 @@ public final class MapasRegion2D {
 
     // Los cruces laterales quedan a la altura de la plaza. Cada columna tiene
     // su propio enlace norte-sur, incluso en la ruta de doble anchura.
-    private static void rutaAbierta(Estado e, Ubicacion lugar) {
+    private static void rutaAbierta(Estado e, Ubicacion lugar, boolean[] cauce, boolean rioNorte) {
         boolean humedal = lugar==Ubicacion.RUTA4 || lugar==Ubicacion.RUTA8 || lugar==Ubicacion.RUTA9;
         boolean bosque = lugar==Ubicacion.RUTA3 || lugar==Ubicacion.RUTA7 || lugar==Ubicacion.RUTA10;
         for (int base=0; base<e.w; base+=ANCHO_REGION) {
@@ -473,6 +475,15 @@ public final class MapasRegion2D {
             int a=centro+giro*6,b=centro-giro*6;
             mancha(e,a,norte,7,5,humedal ? e.agua : e.arbol);
             mancha(e,b,sur,9,6,bosque ? e.arbol : e.agua);
+            // El afluente atraviesa la laguna y se estrecha hacia su nacimiento.
+            int origen=rioNorte ? e.h-6 : 5;
+            int borde=rioNorte ? 0 : e.h-1;
+            for(int y=Math.min(origen,borde);y<=Math.max(origen,borde);y++){
+                double curva=Math.sin((y-sur)*0.16)*4 + Math.sin((y-sur)*0.08)*5;
+                int x=b+(int)Math.round(giro*curva);
+                int radio=Math.min(Math.abs(y-origen),humedal ? 3 : bosque ? 1 : 2);
+                for(int dx=-radio;dx<=radio;dx++)cauce[e.pos(x+dx,y)]=true;
+            }
             int oeste=base+8+e.rnd.nextInt(6), este=base+ANCHO_REGION-8-e.rnd.nextInt(6);
             int entrada=EJE_Y+giro*(3+e.rnd.nextInt(3));
             int salida=humedal ? 2*EJE_Y-entrada : bosque ? EJE_Y : entrada;
@@ -492,6 +503,120 @@ public final class MapasRegion2D {
                     senda(e,enlace,EJE_Y, enlace,sur, z,sur);
             }
         }
+    }
+
+    /** Dos tramos vecinos aportan una orilla cada uno. Las filas 0/1 y 2/3
+     * comparten así dos ríos de extremo a extremo sin mover las localidades. */
+    private static void rio(Estado e,boolean[] cauce,boolean norte,boolean ruta){
+        for(int x=0;x<e.w;x++){
+            int u=x%ANCHO_REGION;
+            // En los pueblos se reserva el espacio de las fachadas. En campo
+            // abierto las orillas se ensanchan formando pequeñas ensenadas.
+            int fondo=norte ? 2 : 3;
+            if(ruta){
+                double fase=(e.mapa.semilla()%31)*0.2;
+                double margen=Math.pow(Math.sin(2*Math.PI*u/(ANCHO_REGION-1)),2);
+                fondo+=(int)Math.round(margen*(2+1.5*Math.sin(u*0.26+fase)));
+            }
+            for(int d=0;d<fondo;d++)cauce[e.pos(x,norte?d:e.h-1-d)]=true;
+        }
+        // Conserva los caminos hasta calcular sus uniones y coloca después el tablero.
+        for(int y=0;y<e.h;y++)for(int x=0;x<e.w;x++){
+            int i=e.pos(x,y);
+            if(!cauce[i] || e.capas[1][i]==e.camino)continue;
+            e.dejarPaso(x,y);
+            e.lago(x,y);
+        }
+        aplicarCaminosConectados(e);
+        int[] puentes=new int[16], aguas=new int[64];
+        Arrays.fill(puentes,-1);
+        Arrays.fill(aguas,-1);
+        // Se leen los vecinos antes de cambiar los índices de agua por sus variantes.
+        int[] suelo=e.capas[1].clone();
+        for(int y=0;y<e.h;y++)for(int x=0;x<e.w;x++){
+            int i=e.pos(x,y);
+            if(suelo[i]!=e.agua){
+                if(!cauce[i] || e.colisiones[i])continue;
+                int lados=(y>0 && suelo[i-e.w]==e.agua ? 1:0)
+                        | (x<e.w-1 && suelo[i+1]==e.agua ? 2:0)
+                        | (y<e.h-1 && suelo[i+e.w]==e.agua ? 4:0)
+                        | (x>0 && suelo[i-1]==e.agua ? 8:0);
+                if(puentes[lados]<0){
+                    puentes[lados]=e.paleta.size();
+                    e.paleta.add(tableroPuente(lados));
+                    e.tipos.add(NORMAL);
+                }
+                e.suelo(x,y,puentes[lados]);
+                continue;
+            }
+            int orilla=(y>0 && suelo[i-e.w]!=e.agua ? 1:0)
+                    | (x<e.w-1 && suelo[i+1]!=e.agua ? 2:0)
+                    | (y<e.h-1 && suelo[i+e.w]!=e.agua ? 4:0)
+                    | (x>0 && suelo[i-1]!=e.agua ? 8:0);
+            int variante=(x*7+y*13+x*y)%4, clave=orilla+16*variante;
+            if(aguas[clave]<0){
+                aguas[clave]=e.paleta.size();
+                e.paleta.add(aguaFluvial(orilla,variante));
+                e.tipos.add(AGUA);
+            }
+            e.suelo(x,y,aguas[clave]);
+        }
+    }
+
+    private static BufferedImage tableroPuente(int lados){
+        BufferedImage img=new BufferedImage(32,32,BufferedImage.TYPE_INT_RGB);
+        var g=img.createGraphics();
+        g.setColor(new java.awt.Color(0x935533));
+        g.fillRect(0,0,32,32);
+        boolean horizontal=(lados&5)!=0 && (lados&10)==0;
+        if(horizontal)g.rotate(Math.PI/2,16,16);
+        for(int y=0;y<32;y+=8){
+            g.setColor(new java.awt.Color(0xd99b58));
+            g.fillRect(0,y,32,7);
+            g.setColor(new java.awt.Color(0xf4c580));
+            g.fillRect(0,y,32,2);
+        }
+        if(horizontal)g.rotate(-Math.PI/2,16,16);
+        // Solo hay barandilla en el borde exterior, incluso en los cruces.
+        for(int lado=0;lado<4;lado++){
+            if((lados & (1<<lado))!=0){
+                g.setColor(new java.awt.Color(0x663e32));
+                g.fillRect(0,0,32,5);
+                g.fillRect(12,0,8,7);
+                g.setColor(new java.awt.Color(0xb87544));
+                g.fillRect(0,1,32,2);
+                g.setColor(new java.awt.Color(0xffda8c));
+                g.fillRect(14,1,4,4);
+            }
+            g.rotate(Math.PI/2,16,16);
+        }
+        g.dispose();
+        return img;
+    }
+
+    private static BufferedImage aguaFluvial(int orilla,int variante){
+        BufferedImage img=new BufferedImage(32,32,BufferedImage.TYPE_INT_RGB);
+        var g=img.createGraphics();
+        g.setColor(new java.awt.Color(0x349fd7));
+        g.fillRect(0,0,32,32);
+        if(variante!=0){
+            int x=4+variante*4,y=6+variante*5;
+            g.setColor(new java.awt.Color(0x66c6e8));
+            g.fillRect(x,y,8,2);
+            g.fillRect(x-4,y+2,4,2);
+        }
+        for(int lado=0;lado<4;lado++){
+            if((orilla & (1<<lado))!=0){
+                g.setColor(new java.awt.Color(0x59c7df));
+                g.fillRect(0,0,32,6);
+                g.setColor(new java.awt.Color(0xb7ecde));
+                g.fillRect(0,0,32,2);
+                g.fillRect(4+variante*5,2,9,2);
+            }
+            g.rotate(Math.PI/2,16,16);
+        }
+        g.dispose();
+        return img;
     }
 
     private static void reserva(Estado e){

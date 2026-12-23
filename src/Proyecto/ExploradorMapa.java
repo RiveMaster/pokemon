@@ -496,7 +496,7 @@ public final class ExploradorMapa {
     }
 
     static MapaDatos cargarMapa(Ubicacion ubicacion, Generacion generacion, boolean oeste,
-                                boolean este, int columnas) {
+                                boolean este, int columnas, boolean rioNorte) {
         if (columnas == 0) for (Path candidato : rutasMapa(ubicacion)) {
             if (!Files.isRegularFile(candidato)) continue;
             try {
@@ -511,7 +511,7 @@ public final class ExploradorMapa {
         if (indice == 6 && Mapa.zonaDe(ubicacion) != null) indice = 1;
         CatalogoMapasGeneracionales.Mapa tema =
                 CatalogoMapasGeneracionales.obtener(generacion, indice);
-        return convertir(MapasRegion2D.generar(tema, ubicacion, oeste, este, columnas));
+        return convertir(MapasRegion2D.generar(tema, ubicacion, oeste, este, columnas, rioNorte));
     }
 
     static MapaDatos convertir(MapasRegion2D.Resultado generado) {

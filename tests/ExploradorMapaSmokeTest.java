@@ -252,6 +252,7 @@ public final class ExploradorMapaSmokeTest {
             comprobar(mundo.tramos.size() == Mapa.getRecorrido().size(), "faltan lugares de la aventura");
             comprobar(mundo.ancho == 360 && mundo.alto == 240, "dimensiones de la aventura base");
             comprobarRegion(mundo, jugador);
+            comprobarRios(mundo);
             comprobar(ZonaSafari.ENTRADA.equals(mundo.eventoEn(30,0)) &&
                     ZonaSafari.ENTRADA.equals(mundo.eventoEn(29,0)),"portón norte");
             probarSafari(gen,jugador);
@@ -285,6 +286,30 @@ public final class ExploradorMapaSmokeTest {
             }
         }
         return visto;
+    }
+
+    private static void comprobarRios(MundoContinuo mundo){
+        for(int eje:new int[]{60,180}){
+            for(int x=0;x<mundo.ancho;x++){
+                boolean puente=x%60==29 || x%60==30;
+                for(int y=eje-3;y<eje+2;y++){
+                    comprobar(mundo.esAgua(x,y)!=puente,"cauce cortado o puente inundado");
+                    comprobar(mundo.puedePisar(x,y,false)==puente,"cruce a pie incorrecto");
+                    comprobar(mundo.puedePisar(x,y,true),"río no navegable");
+                    comprobar(!mundo.hierbaDeRuta(x,y),"encuentro en el río");
+                }
+            }
+        }
+        for(var t:mundo.tramos){
+            if(!t.ruta())continue;
+            int filas=0;
+            for(int y=t.y();y<t.y()+t.datos().alto;y++){
+                for(int x=t.x();x<t.x()+t.datos().ancho;x++){
+                    if(mundo.esAgua(x,y)){filas++;break;}
+                }
+            }
+            comprobar(filas>=36,"afluente demasiado corto en "+t.nombre()+" ("+filas+")");
+        }
     }
 
     private static void comprobarRegion(MundoContinuo mundo, Jugador jugador) {

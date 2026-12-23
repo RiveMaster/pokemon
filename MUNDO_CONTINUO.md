@@ -14,6 +14,14 @@ Las 12 localidades tienen planos distintos, con ocho edificios cada una. La aven
 
 ![Plaza y barrios de Villaverde en la primera generación](docs/Barrios.png)
 
+## Ríos y puentes
+
+Dos ríos de **360 casillas** recorren la región de oeste a este. Cada uno tiene seis puentes principales. Para llegar al primero desde Villaverde, sigue la avenida de la plaza hacia el sur, en dirección a la Ruta 8.
+
+En las rutas, los afluentes serpentean entre las lagunas y el río. Los caminos que cruzan el agua tienen pasarelas de madera que puedes recorrer a pie.
+
+![Puente entre la Ruta 1 y Comillas](docs/Rio.png)
+
 ## Mapa de la generación
 
 Pulsa **M** para consultar el mapa y **M** o **Esc** para volver al juego. El punto rojo indica tu posición. En interiores se muestra el punto de regreso a la calle. Pasa el ratón por los pueblos y las rutas para consultar sus nombres y servicios. En ventanas pequeñas el nombre aparece al pie del mapa.
