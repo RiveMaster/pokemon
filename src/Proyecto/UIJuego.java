@@ -59,6 +59,39 @@ public final class UIJuego {
         return seleccion[0];
     }
 
+    static Jugador.Genero elegirGenero(Jugador.Genero actual) {
+        String mensaje = "Elige el género de tu personaje. Puedes cambiarlo desde el menú.";
+        if (SpriteJugador2D.enPartida().esPersonalizado())
+            mensaje = "Tu hoja personalizada se usará en ambas opciones. Estos son los diseños predeterminados.";
+        JDialog dialogo = crearDialogo("Elige tu personaje", mensaje);
+        JPanel opciones = new JPanel(new GridLayout(1, 2, 12, 0));
+        opciones.setOpaque(false);
+        Jugador.Genero[] respuesta = {null};
+        for (Jugador.Genero genero : Jugador.Genero.values()) {
+            String nombre = genero == Jugador.Genero.MUJER ? "Mujer" : "Hombre";
+            JButton elegir = boton(nombre, genero == actual);
+            Image pose = EntrenadorRegion2D.fotograma(genero, SpriteJugador2D.FRENTE, 0);
+            elegir.setIcon(new ImageIcon(pose.getScaledInstance(96, 144, Image.SCALE_REPLICATE)));
+            elegir.setVerticalTextPosition(SwingConstants.BOTTOM);
+            elegir.setHorizontalTextPosition(SwingConstants.CENTER);
+            elegir.setIconTextGap(10);
+            elegir.setFocusPainted(true);
+            elegir.addActionListener(e -> { respuesta[0] = genero; dialogo.dispose(); });
+            opciones.add(elegir);
+        }
+        contenido(dialogo).add(opciones, BorderLayout.CENTER);
+        JButton volver = boton("Volver", false);
+        volver.addActionListener(e -> dialogo.dispose());
+        contenido(dialogo).add(volver, BorderLayout.SOUTH);
+        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        instalarNavegacion(dialogo);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(null);
+        dialogo.setVisible(true);
+        return respuesta[0];
+    }
+
     public static String pedirTexto(String titulo, String mensaje, String inicial) {
         if (!disponible()) return null;
         JDialog dialogo = crearDialogo(titulo, mensaje);

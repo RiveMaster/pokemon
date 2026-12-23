@@ -122,7 +122,7 @@ public final class ExploradorMapa {
         if (mapa.esSafari() && jugador.tiempoSafari(System.currentTimeMillis())==0)
             return new Resultado(false,inicio.x,inicio.y);
         mapa.registrar(jugador, inicio.x, inicio.y);
-        SpriteJugador2D jugadorSprite = SpriteJugador2D.enPartida();
+        SpriteJugador2D jugadorSprite = SpriteJugador2D.enPartida(jugador);
 
         CountDownLatch fin = new CountDownLatch(1);
         AtomicReference<Resultado> resultado = new AtomicReference<>();
@@ -260,7 +260,7 @@ public final class ExploradorMapa {
         actualizarEstado(estado, jugador, lienzo, mapa);
         RedLAN redInicial = RedLAN.actual();
         if (redInicial != null && redInicial.estaConectada())
-            redInicial.publicarPosicion(mapa.red, inicio.x, inicio.y);
+            redInicial.publicarPosicion(mapa.red, inicio.x, inicio.y, jugador.getGenero());
         instalarMovimiento(jugador, mapa, lienzo, estado, resultado, cerrar, chat);
         configurarBotonMovimiento(arriba, lienzo, "arriba");
         configurarBotonMovimiento(izquierda, lienzo, "izquierda");
@@ -396,7 +396,7 @@ public final class ExploradorMapa {
                 mapa.registrar(jugador,destinoX,destinoY);
                 RedLAN red = RedLAN.actual();
                 if (red != null && red.estaConectada())
-                    red.publicarPosicion(mapa.red, destinoX, destinoY);
+                    red.publicarPosicion(mapa.red, destinoX, destinoY, jugador.getGenero());
                 lienzo.caminar(nx, ny, dx, dy, () -> {
                     if (evento != null) {
                         // Al volver al exterior se conserva la casilla anterior a la puerta.
@@ -1361,7 +1361,7 @@ public final class ExploradorMapa {
                     if (!mapa.dentro(remoto.x, remoto.y)) continue;
                     int rx = remoto.x * tam, ry = remoto.y * tam;
                     // La red transmite posiciones, no las hojas personalizadas de otros jugadores.
-                    g.drawImage(EntrenadorRegion2D.fotograma(SpriteJugador2D.FRENTE, 0),
+                    g.drawImage(EntrenadorRegion2D.fotograma(remoto.genero, SpriteJugador2D.FRENTE, 0),
                             rx, ry - tam / 2, tam, tam * 3 / 2, null);
                     g.setFont(new Font("SansSerif", Font.BOLD, Math.max(11, tam / 5)));
                     FontMetrics m = g.getFontMetrics();

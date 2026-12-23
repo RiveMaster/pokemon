@@ -297,7 +297,7 @@ public final class InterioresAtlasUsuario {
             }
             int px=ANCHO/2,py=ALTO-2;
             int direccion=SpriteJugador2D.ESPALDA, paso, secuencia;
-            final SpriteJugador2D jugador=SpriteJugador2D.enPartida();
+            final SpriteJugador2D jugador=SpriteJugador2D.enPartida(personaje);
             Mueble objetivo(){return actual.muebleCercano(px,py,direccion);}
             void actualizar(){
                 Mueble m=objetivo();

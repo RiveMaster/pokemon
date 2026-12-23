@@ -41,8 +41,11 @@ public final class SalasInternetSmokeTest {
             assert "Casa".equals(DescubrimientoLAN.buscar(puerto,List.of(local)).get("127.0.0.1"));
             RedLAN amigo = RedLAN.cliente("Amigo", "127.0.0.1", puerto, null);
             try {
-                amigo.publicarPosicion("Mapa", 4, 6);
+                amigo.publicarPosicion("Mapa", 4, 6, Jugador.Genero.MUJER);
                 esperar(() -> host.jugadoresEn("Mapa").size() == 1);
+                esperar(() -> host.jugadoresEn("Mapa").get(0).genero == Jugador.Genero.MUJER);
+                amigo.publicarPosicion("Mapa", 5, 6, Jugador.Genero.HOMBRE);
+                esperar(() -> host.jugadoresEn("Mapa").get(0).genero == Jugador.Genero.HOMBRE);
                 host.enviarChat("Hola");
                 esperar(() -> amigo.consumirChat().contains("Casa: Hola"));
             } finally { amigo.cerrarInterno(); }
@@ -59,11 +62,14 @@ public final class SalasInternetSmokeTest {
         RedLAN otra = RedLAN.cliente("A", "localhost", puerto, "");
         String codigo = creador.codigo();
         assert !codigo.equals(otra.codigo());
-        creador.publicarPosicion("Pueblo", 10, 5);
+        creador.publicarPosicion("Pueblo", 10, 5, Jugador.Genero.MUJER);
         RedLAN invitado = RedLAN.cliente("B", "localhost", puerto, codigo);
         try {
             esperar(() -> invitado.jugadoresEn("Pueblo").size() == 1);
-            assert invitado.jugadoresEn("Pueblo").get(0).x == 10;
+            esperar(() -> invitado.jugadoresEn("Pueblo").get(0).genero == Jugador.Genero.MUJER);
+            creador.publicarPosicion("Pueblo", 11, 5);
+            esperar(() -> invitado.jugadoresEn("Pueblo").get(0).x == 11);
+            assert invitado.jugadoresEn("Pueblo").get(0).genero == Jugador.Genero.MUJER;
             try {
                 RedLAN.cliente("B", "localhost", puerto, codigo);
                 throw new AssertionError("Nombre duplicado");

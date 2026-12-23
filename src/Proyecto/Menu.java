@@ -10,7 +10,7 @@ public class Menu {
     public static Ubicacion mostrarmenu(Scanner sc, Jugador jugador){
         if (UIJuego.disponible()) {
             while (true) {
-                int opcion = UIJuego.elegir("Menú del entrenador",
+                int opcion = UIJuego.elegir("Menú del personaje",
                         jugador.getNombre() + " · " + jugador.getGeneracion().etiqueta()
                                 + "\nDinero: " + jugador.getDinero() + "€"
                                 + " · Medallas: " + jugador.medallasEnGeneracion(jugador.getGeneracion()),
@@ -18,7 +18,7 @@ public class Menu {
                         "Equipar objeto", "Volar", "Guardar partida",
                         "Criadero Pokémon", "Megaevolución", "Atlas regional continuo",
                         "Probar nuevo mapa (atlas único)", "Instalar tileset corregido (ZIP)",
-                        "Volver al mapa", "Salir del juego");
+                        "Cambiar género", "Volver al mapa", "Salir del juego");
                 switch (opcion) {
                     case 0 -> jugador.mostrarEstadoEquipo();
                     case 1 -> jugador.mostrar(jugador);
@@ -34,8 +34,12 @@ public class Menu {
                     case 8 -> AtlasRegional.abrir(sc, jugador);
                     case 9 -> MapaAtlasUsuario.abrir();
                     case 10 -> AtlasCorregido.instalarGraficamente(null);
-                    case 11, -1 -> { return null; }
-                    case 12 -> {
+                    case 11 -> {
+                        Jugador.Genero elegido = UIJuego.elegirGenero(jugador.getGenero());
+                        if (elegido != null) jugador.setGenero(elegido);
+                    }
+                    case 12, -1 -> { return null; }
+                    case 13 -> {
                         if (UIJuego.confirmar("Salir de la partida",
                                 "¿Quieres guardar la partida antes de salir?")) {
                             GuardarCargar.guardarPartida(sc, jugador);

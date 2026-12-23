@@ -70,14 +70,20 @@ public final class SpriteJugador2D {
     /** Una sola hoja de animación para la aventura, el atlas y los interiores. */
     static SpriteJugador2D enPartida() { return Partida.LOCAL; }
 
+    static SpriteJugador2D enPartida(Jugador jugador) {
+        return jugador != null && jugador.getGenero() == Jugador.Genero.MUJER
+                ? Partida.MUJER : Partida.LOCAL;
+    }
+
     private static final class Partida {
-        static final SpriteJugador2D LOCAL = elegir();
-        private static SpriteJugador2D elegir() {
-            SpriteJugador2D propio = cargarPersonalizado();
-            if (propio != null) return propio;
+        static final SpriteJugador2D PROPIO = cargarPersonalizado();
+        static final SpriteJugador2D LOCAL = elegir(Jugador.Genero.HOMBRE);
+        static final SpriteJugador2D MUJER = elegir(Jugador.Genero.MUJER);
+        private static SpriteJugador2D elegir(Jugador.Genero genero) {
+            if (PROPIO != null) return PROPIO;
             SpriteJugador2D regional = new SpriteJugador2D(false);
             for (int dir=0; dir<4; dir++) for (int paso=0; paso<3; paso++)
-                regional.fotogramas[dir][paso] = EntrenadorRegion2D.fotograma(dir,paso);
+                regional.fotogramas[dir][paso] = EntrenadorRegion2D.fotograma(genero,dir,paso);
             return regional;
         }
     }

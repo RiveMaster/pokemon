@@ -22,7 +22,12 @@ public class Jugador implements Serializable {
     private static HashMap<String, Integer> pokeballs = new HashMap<>();
     private static HashMap<String, Integer> objetosClave = new HashMap<>();
     private static HashMap<String, Integer> mts = new HashMap<>();
+    public enum Genero { HOMBRE, MUJER }
+    private Genero genero = Genero.HOMBRE;
     private String nombre;
+
+    public Genero getGenero() { return genero; }
+    public void setGenero(Genero genero) { this.genero = java.util.Objects.requireNonNull(genero); }
     private static List<PokemonLuchador> equipo = new ArrayList<>();
     private static List<PokemonLuchador> pc = new ArrayList<>();
     private int dinero;
@@ -246,6 +251,7 @@ public class Jugador implements Serializable {
     @SuppressWarnings("unchecked")
     private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
+        if (genero == null) genero = Genero.HOMBRE;
 
         // Los campos añadidos después de crear una partida vienen a null al cargarla
         if (objetosEquipables == null) objetosEquipables = new HashMap<>();

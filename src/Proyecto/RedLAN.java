@@ -34,6 +34,7 @@ public final class RedLAN {
         public final String nombre;
         public final String ubicacion;
         public final int x, y;
+        public volatile Jugador.Genero genero = Jugador.Genero.HOMBRE;
         JugadorRemoto(String nombre, String ubicacion, int x, int y) {
             this.nombre = nombre; this.ubicacion = ubicacion; this.x = x; this.y = y;
         }
@@ -41,6 +42,7 @@ public final class RedLAN {
 
     private final boolean anfitrion;
     private final String nombreLocal;
+    private Jugador.Genero avatarLocal = Jugador.Genero.HOMBRE;
     private volatile String ubicacionLocal = "";
     private volatile int xLocal, yLocal;
     private volatile boolean activa = true;
@@ -334,10 +336,13 @@ public final class RedLAN {
             canal.enviar("WELCOME|" + codificar(nombreLocal) + "|2");
             clientes.put(cliente, canal);
             eventos.offer("JOIN|" + nombre);
-            for (JugadorRemoto existente : jugadores.values())
+            for (JugadorRemoto existente : jugadores.values()) {
                 canal.enviar("STATE|" + codificar(existente.nombre)
                         + "|" + codificar(existente.ubicacion)
                         + "|" + existente.x + "|" + existente.y);
+                if (existente.genero == Jugador.Genero.MUJER)
+                    canal.enviar(avatar(existente.nombre, existente.genero));
+            }
             // Los clientes LAN antiguos no envían PING. Activar el plazo al recibir el primero.
             cliente.setSoTimeout(codigo == null ? 0 : 45000);
             String linea;
@@ -349,8 +354,14 @@ public final class RedLAN {
                 } else if (p.length == 5 && "POS".equals(p[0])) {
                     String loc = decodificar(p[2]);
                     int x = Integer.parseInt(p[3]), y = Integer.parseInt(p[4]);
-                    jugadores.put(nombre, new JugadorRemoto(nombre, loc, x, y));
+                    actualizarPosicion(nombre, loc, x, y);
                     difundir("STATE|" + codificar(nombre) + "|" + codificar(loc) + "|" + x + "|" + y, cliente);
+                } else if (p.length == 2 && "AVATAR".equals(p[0])) {
+                    JugadorRemoto remoto = jugadores.get(nombre);
+                    if (remoto != null && ("0".equals(p[1]) || "1".equals(p[1]))) {
+                        remoto.genero = genero(p[1]);
+                        difundir(avatar(nombre, remoto.genero), cliente);
+                    }
                 } else if (p.length == 2 && "CHAT".equals(p[0])) {
                     String texto = validarChat(decodificar(p[1]));
                     if (texto != null) {
@@ -408,8 +419,10 @@ public final class RedLAN {
         try {
             if (p.length == 5 && "STATE".equals(p[0])) {
                 String nombre = decodificar(p[1]);
-                jugadores.put(nombre, new JugadorRemoto(nombre, decodificar(p[2]),
-                        Integer.parseInt(p[3]), Integer.parseInt(p[4])));
+                actualizarPosicion(nombre, decodificar(p[2]), Integer.parseInt(p[3]), Integer.parseInt(p[4]));
+            } else if (p.length == 3 && "AVATAR".equals(p[0])) {
+                JugadorRemoto remoto = jugadores.get(decodificar(p[1]));
+                if (remoto != null) remoto.genero = genero(p[2]);
             } else if (p.length == 3 && "CHAT".equals(p[0])) {
                 String remitente = decodificar(p[1]);
                 String texto = validarChat(decodificar(p[2]));
@@ -421,14 +434,41 @@ public final class RedLAN {
         } catch (RuntimeException ex) { eventos.offer("ERROR|Mensaje de red inválido"); }
     }
 
+    private void actualizarPosicion(String nombre, String loc, int x, int y) {
+        JugadorRemoto nuevo = new JugadorRemoto(nombre, loc, x, y);
+        JugadorRemoto anterior = jugadores.get(nombre);
+        if (anterior != null) nuevo.genero = anterior.genero;
+        jugadores.put(nombre, nuevo);
+    }
+
+    // Mensaje opcional separado para conservar el formato de POS y STATE de clientes antiguos.
+    private static String avatar(String nombre, Jugador.Genero genero) {
+        return "AVATAR|" + codificar(nombre) + "|" + (genero == Jugador.Genero.MUJER ? "1" : "0");
+    }
+
+    private static Jugador.Genero genero(String valor) {
+        return "1".equals(valor) ? Jugador.Genero.MUJER : Jugador.Genero.HOMBRE;
+    }
+
     public void publicarPosicion(String ubicacion, int x, int y) {
+        publicarPosicion(ubicacion, x, y, avatarLocal);
+    }
+
+    public void publicarPosicion(String ubicacion, int x, int y, Jugador.Genero genero) {
         ubicacionLocal = ubicacion == null ? "" : ubicacion;
         xLocal = x; yLocal = y;
         String linea = "POS|" + codificar(nombreLocal) + "|" + codificar(ubicacionLocal) + "|" + x + "|" + y;
         if (anfitrion) {
-            jugadores.put(nombreLocal, new JugadorRemoto(nombreLocal, ubicacionLocal, x, y));
+            JugadorRemoto local = new JugadorRemoto(nombreLocal, ubicacionLocal, x, y);
+            local.genero = genero;
+            jugadores.put(nombreLocal, local);
             difundir("STATE|" + codificar(nombreLocal) + "|" + codificar(ubicacionLocal) + "|" + x + "|" + y, null);
         } else enviarCliente(linea);
+        if (avatarLocal != genero) {
+            avatarLocal = genero;
+            if (anfitrion) difundir(avatar(nombreLocal, genero), null);
+            else enviarCliente("AVATAR|" + (genero == Jugador.Genero.MUJER ? "1" : "0"));
+        }
     }
 
     public List<JugadorRemoto> jugadoresEn(String ubicacion) {

@@ -22,10 +22,19 @@ public class Encuentros implements Serializable {
             System.out.println("Profesor Garcia: ¡Hola! ¡Bienvenido al mundo de Pokémon!");
             System.out.println("Mi nombre es Martin Garcia. Pero la gente me llama Profesor Garcia.\n");
 
+            Jugador.Genero genero;
+            if (UIJuego.disponible()) {
+                genero = UIJuego.elegirGenero(null);
+                if (genero == null) return null;
+            } else {
+                System.out.println("Elige tu personaje (1. Hombre, 2. Mujer)");
+                genero = "2".equals(sc.nextLine().trim()) ? Jugador.Genero.MUJER : Jugador.Genero.HOMBRE;
+            }
+            String sugerido = genero == Jugador.Genero.MUJER ? "Entrenadora" : "Entrenador";
             String nombreJugador = UIJuego.disponible()
-                    ? UIJuego.pedirTexto("Profesor García", "Antes de empezar... ¿Cómo te llamas?", "Entrenador")
+                    ? UIJuego.pedirTexto("Profesor García", "Antes de empezar... ¿Cómo te llamas?", sugerido)
                     : sc.nextLine();
-            if (nombreJugador == null || nombreJugador.isBlank()) nombreJugador = "Entrenador";
+            if (nombreJugador == null || nombreJugador.isBlank()) nombreJugador = sugerido;
 
             System.out.println("Profesor Garcia: " + nombreJugador + " este es tu primo");
             System.out.println("sois muy buenos amigos pero veo que teneis una pequeña rivalidad");
@@ -75,6 +84,7 @@ public class Encuentros implements Serializable {
             PokemonLuchador pokemonRival = new PokemonLuchador(elegidoRival, 5);
 
             Jugador jugador = new Jugador(nombreJugador, miPokemon, 1000);
+            jugador.setGenero(genero);
             Rival rival = new Rival(nombreRival, pokemonRival);
 
             // Combate inicial

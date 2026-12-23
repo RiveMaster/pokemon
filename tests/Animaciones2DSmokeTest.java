@@ -6,7 +6,7 @@ import java.awt.image.BufferedImage;
 public final class Animaciones2DSmokeTest {
     private Animaciones2DSmokeTest() { }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         SpriteJugador2D original = SpriteJugador2D.provisional();
         assert !original.esPersonalizado();
         assert original.fotograma(SpriteJugador2D.FRENTE, 0).getWidth() == 16;
@@ -61,6 +61,26 @@ public final class Animaciones2DSmokeTest {
                 assert apoyo : "Los dos pies se levantan a la vez";
             }
         }
+        Jugador personaje = new Jugador("Prueba", null, 1000);
+        assert SpriteJugador2D.enPartida(personaje) == jugador;
+        personaje.setGenero(Jugador.Genero.MUJER);
+        var datos = new java.io.ByteArrayOutputStream();
+        try (var salida = new java.io.ObjectOutputStream(datos)) {
+            salida.writeObject(personaje);
+        }
+        try (var entrada = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(datos.toByteArray()))) {
+            personaje = (Jugador) entrada.readObject();
+        }
+        assert personaje.getGenero() == Jugador.Genero.MUJER;
+        SpriteJugador2D mujer = SpriteJugador2D.enPartida(personaje);
+        for(int dir=0;dir<4;dir++)for(int paso=0;paso<3;paso++){
+            assert iguales(pintar(mujer,dir,paso,32,1),pintar(mujer,dir,paso,16,2));
+            if (!jugador.esPersonalizado())
+                assert !iguales(mujer.fotograma(dir,paso),jugador.fotograma(dir,paso));
+            else assert mujer == jugador;
+        }
+        personaje.setGenero(Jugador.Genero.HOMBRE);
+        assert SpriteJugador2D.enPartida(personaje) == jugador;
         BufferedImage vista = pintar(personalizado,2,1,16,2);
         assert vista.getRGB(16,15)==0 && vista.getRGB(16,47)==personalizado.fotograma(2,1).getRGB(8,15)
                 : "Una hoja cuadrada no debe estirarse";

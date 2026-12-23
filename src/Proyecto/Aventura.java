@@ -26,6 +26,7 @@ public class Aventura {
             int opcion = UIJuego.elegir("Pokémon", "¡Bienvenido al mundo Pokémon!\n¿Qué quieres hacer?", opciones);
             if (opcion == 0) {
                 jugador = Encuentros.encuentroInicial(sc);
+                if (jugador == null) continue;
                 break;
             } else if (opcion == 1) {
                 jugador = GuardarCargar.cargarPartida(sc);
@@ -69,7 +70,7 @@ public class Aventura {
         }
         if (jugador != null) {
             if (reanudar) UIJuego.mensaje("Partida cargada",
-                    "Bienvenido de nuevo, " + jugador.getNombre() + ".\nUbicación: " + jugador.getUbicacion().getNombre());
+                    "¡Qué bueno verte de nuevo, " + jugador.getNombre() + ".\nUbicación: " + jugador.getUbicacion().getNombre());
             menuPuebloVillaverde(jugador);
             if (UIJuego.confirmar("Guardar partida", "¿Quieres guardar tu progreso antes de salir?")) {
                 GuardarCargar.guardarPartida(sc, jugador);

@@ -10,9 +10,11 @@ Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hie
 
 ## Personaje
 
-El excursionista lleva una gorra roja, un pañuelo turquesa y una mochila naranja. Las cuatro direcciones comparten el mismo diseño en exteriores e interiores. Si usas una hoja personalizada en `Tiles/Jugador.png` o `Tiles/Player.png`, el juego seguirá dando prioridad a tu diseño.
+En **Nueva partida**, elige **Hombre** o **Mujer** antes de introducir tu nombre. Puedes ver ambos diseños en la pantalla de selección. Para cambiar el personaje durante la aventura, pulsa **Esc**, abre **Mochila y opciones** en Villaverde o **Menú** en otras zonas y elige **Cambiar género**. Guarda la partida para conservar la elección.
 
-![Personaje ampliado y a tamaño de juego en las cuatro direcciones](docs/Entrenador.png)
+Las partidas anteriores mantienen el personaje de gorra roja hasta que lo cambies. Si instalaste una hoja personalizada en `Tiles/Jugador.png` o `Tiles/Player.png`, se seguirá usando para ambas opciones. En multijugador, los compañeros ven el diseño predeterminado elegido si usan una versión actualizada del juego y del servidor.
+
+![Personajes en las cuatro direcciones, ampliados y a tamaño de juego](docs/Personajes.png)
 
 ## Plazas y barrios
 
