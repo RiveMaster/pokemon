@@ -49,6 +49,18 @@ public final class Animaciones2DSmokeTest {
             if (!jugador.esPersonalizado())
                 assert iguales(calle,EntrenadorRegion2D.fotograma(dir,paso)) : "Cambió el entrenador regional";
         }
+        for(int dir=0;dir<4;dir++){
+            for(int paso=0;paso<3;paso++){
+                BufferedImage pose=EntrenadorRegion2D.fotograma(dir,paso);
+                assert !iguales(pose,EntrenadorRegion2D.fotograma(dir,paso+1)) : "Paso repetido";
+                boolean apoyo=false;
+                for(int x=0;x<32;x++){
+                    assert pose.getRGB(x,0)==0 && pose.getRGB(x,47)==0 : "Sprite recortado";
+                    apoyo |= pose.getRGB(x,46)!=0;
+                }
+                assert apoyo : "Los dos pies se levantan a la vez";
+            }
+        }
         BufferedImage vista = pintar(personalizado,2,1,16,2);
         assert vista.getRGB(16,15)==0 && vista.getRGB(16,47)==personalizado.fotograma(2,1).getRGB(8,15)
                 : "Una hoja cuadrada no debe estirarse";

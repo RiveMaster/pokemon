@@ -8,6 +8,12 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Personaje
+
+El excursionista lleva una gorra roja, un pañuelo turquesa y una mochila naranja. Las cuatro direcciones comparten el mismo diseño en exteriores e interiores. Si usas una hoja personalizada en `Tiles/Jugador.png` o `Tiles/Player.png`, el juego seguirá dando prioridad a tu diseño.
+
+![Personaje ampliado y a tamaño de juego en las cuatro direcciones](docs/Entrenador.png)
+
 ## Plazas y barrios
 
 Las 12 localidades tienen planos distintos, con ocho edificios cada una. La avenida que atraviesa la plaza de norte a sur y la que va de este a oeste comunican con los lugares vecinos. Las calles laterales llevan a las viviendas, comercios y gimnasios. En Villaverde, el centro y la tienda quedan al norte de la plaza y la casa de mamá queda al suroeste.
