@@ -52,8 +52,12 @@ public class Npc {
             return false;
         }
 
-        Generacion gen = jugador.getGeneracion();
         String nombre = clases[RAND.nextInt(clases.length)] + " " + NOMBRES[RAND.nextInt(NOMBRES.length)];
+        return desafiar(sc, jugador, zona, nombre, null);
+    }
+
+    static boolean desafiar(Scanner sc, Jugador jugador, Zona zona, String nombre, String id) {
+        Generacion gen = jugador.getGeneracion();
 
         // 1 a 3 Pokémon distintos de los tipos de la ruta, a niveles de la zona
         int cantidad = 1 + RAND.nextInt(3);
@@ -89,6 +93,7 @@ public class Npc {
 
         boolean victoria = CombateEntrenador.combatir(sc, jugador, nombre, equipo);
         if (victoria) {
+            if (id != null) jugador.registrarVictoria(id);
             int premio = sumaNiveles * premioPorNivel;
             jugador.agregarDinero(premio);
             System.out.println("\n" + nombre + ": " + FRASES_DERROTA[RAND.nextInt(FRASES_DERROTA.length)]);

@@ -8,6 +8,14 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Entrenadores de ruta
+
+En las 11 rutas hay entrenadores que vigilan hasta **seis casillas en línea recta**. Si cruzas por delante, incluso corriendo, verás un **!** y se acercarán a pie para retarte. Los árboles, las paredes y el agua interrumpen su visión. Puedes pasar por detrás sin llamar su atención.
+
+Si eliges **Seguir caminando**, tendrás que salir de su línea de visión y volver a entrar para recibir otro reto. Cuando ganes, ese entrenador seguirá visible y dejará de retarte en esa generación. Guarda la partida para conservar la victoria. Los encuentros aleatorios de la hierba son solo con Pokémon salvajes.
+
+![Un entrenador de la Ruta 1 detecta al personaje al salir de Villaverde](docs/EntrenadoresRuta.png)
+
 ## Personaje
 
 En **Nueva partida**, elige **Hombre** o **Mujer** antes de introducir tu nombre. Puedes ver ambos diseños en la pantalla de selección. Para cambiar el personaje durante la aventura, pulsa **Esc**, abre **Mochila y opciones** en Villaverde o **Menú** en otras zonas y elige **Cambiar género**. Guarda la partida para conservar la elección.

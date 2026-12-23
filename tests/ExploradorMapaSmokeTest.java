@@ -80,6 +80,7 @@ public final class ExploradorMapaSmokeTest {
         probarMundo(jugador);
         javax.swing.SwingUtilities.invokeAndWait(ExploradorMapaSmokeTest::probarTeclas);
         probarPasoSwing(jugador);
+        probarDeteccion(jugador);
         System.out.println("OK: mundo continuo, reglas de agua, colisiones, hierba, equipo y posición.");
     }
 
@@ -188,6 +189,35 @@ public final class ExploradorMapaSmokeTest {
         }
     }
 
+    private static void probarDeteccion(Jugador jugador) throws Exception {
+        var mundo=MundoContinuo.aventura(Generacion.GEN1);
+        var v=mundo.vigias.get(0);
+        int x=v.x(), y=v.y()+4;
+        comprobar(v.dy()==1 && v.distancia(mundo,x,y)==4,"primer entrenador de Ruta 1");
+        var resultado=new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.Resultado>();
+        var cierre=new java.util.concurrent.CountDownLatch(1);
+        var panel=new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.MapaCanvas>();
+        javax.swing.SwingUtilities.invokeAndWait(()->{
+            var lienzo=new ExploradorMapa.MapaCanvas(mundo,SpriteJugador2D.enPartida(jugador),x-1,y,mundo.red);
+            panel.set(lienzo);
+            ExploradorMapa.instalarMovimiento(jugador,mundo,lienzo,new javax.swing.JLabel(),resultado,
+                    cierre::countDown,new ChatExploracion(lienzo));
+            lienzo.getActionMap().get("derecha").actionPerformed(null);
+        });
+        try {
+            comprobar(cierre.await(4,java.util.concurrent.TimeUnit.SECONDS),"no se acercó el entrenador");
+            var reto=resultado.get();
+            comprobar(reto!=null && reto.vigia()==v && reto.x()==x && reto.y()==y,"reto incorrecto");
+            comprobar(!jugador.vencido(v.id()),"detectar cuenta como victoria");
+            comprobar(v.detectar(mundo,jugador,x,y,x,y-1)==0,"reto repetido al seguir caminando");
+            comprobar(v.detectar(mundo,jugador,x-1,y,x,y)>0,"no se reactivó al volver");
+            jugador.registrarVictoria(v.id());
+            comprobar(v.detectar(mundo,jugador,x-1,y,x,y)==0,"entrenador ya vencido");
+        } finally {
+            javax.swing.SwingUtilities.invokeAndWait(panel.get()::detenerTodo);
+        }
+    }
+
     private static void probarIVsSafari(PokemonBase base) {
         var azar=new java.util.Random(777);
         boolean[] perfectoUnico=new boolean[6];
@@ -274,12 +304,14 @@ public final class ExploradorMapaSmokeTest {
         var cola = new java.util.ArrayDeque<java.awt.Point>();
         cola.add(new java.awt.Point(inicioX,inicioY));
         visto[inicioY][inicioX]=true;
+        boolean[][] ocupado=new boolean[mundo.alto][mundo.ancho];
+        for(var v:mundo.vigias) ocupado[v.y()][v.x()]=true;
         int[][] pasos={{1,0},{-1,0},{0,1},{0,-1}};
         while (!cola.isEmpty()) {
             var p=cola.remove();
             for (var d : pasos) {
                 int x=p.x+d[0], y=p.y+d[1];
-                if (!mundo.puedePisar(x,y,false) || visto[y][x]) continue;
+                if (!mundo.puedePisar(x,y,false) || visto[y][x] || ocupado[y][x]) continue;
                 if (!permitirHierba && mundo.hierbaDeRuta(x,y)) continue;
                 visto[y][x]=true;
                 if (mundo.eventoEn(x,y)==null) cola.add(new java.awt.Point(x,y));
@@ -313,6 +345,16 @@ public final class ExploradorMapaSmokeTest {
     }
 
     private static void comprobarRegion(MundoContinuo mundo, Jugador jugador) {
+        var ids=new java.util.HashSet<String>();
+        for(var v:mundo.vigias){
+            int x=v.x(), y=v.y(), dx=v.dx(), dy=v.dy();
+            comprobar(ids.add(v.id()) && mundo.en(x,y).ruta(),"puesto inválido");
+            comprobar(v.distancia(mundo,x+dx*3,y+dy*3)==3,"frente inaccesible");
+            comprobar(v.distancia(mundo,x-dx,y-dy)==0 && v.distancia(mundo,x+dy,y-dx)==0,"visión lateral");
+            comprobar(v.distancia(mundo,x+7*dx,y+7*dy)==0,"visión fuera del alcance");
+        }
+        for(var t:mundo.tramos) if(t.ruta())
+            comprobar(mundo.vigias.stream().anyMatch(v->mundo.en(v.x(),v.y())==t),"ruta sin entrenadores");
         var seguro=recorrer(mundo,false);
         var aPie=recorrer(mundo,true);
         int puertas=0, rutas=0, total=0;

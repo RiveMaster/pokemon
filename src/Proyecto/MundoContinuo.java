@@ -19,6 +19,7 @@ final class MundoContinuo {
     final int ancho, alto;
     final String red;
     final boolean agua;
+    final List<VigiaRuta> vigias;
     private final Tramo[][] filas;
     private static final int COLUMNAS = 6, FILAS = 4;
 
@@ -54,6 +55,7 @@ final class MundoContinuo {
             if (!inversa) x += m.ancho;
         }
         tramos = List.copyOf(posiciones);
+        vigias = VigiaRuta.colocar(this);
     }
 
     static MundoContinuo aventura(Generacion gen) {

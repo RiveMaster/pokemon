@@ -20,11 +20,11 @@ public class Ruta {
     static Ubicacion resolver(Scanner sc, Jugador jugador, Zona zona, ExploradorMapa.Resultado exploracion) {
         Generacion gen = jugador.getGeneracion();
         if (exploracion.huboEncuentro()) {
-            System.out.println("\n¡La hierba se mueve!");
-            // Los entrenadores mantienen su sistema original, pero solo pueden
-            // aparecer tras pisar hierba y activar un encuentro en el mapa.
-            boolean entrenador = Npc.intentar(sc, jugador, zona);
-            if (!entrenador) {
+            VigiaRuta vigia = exploracion.vigia();
+            if (vigia != null) {
+                Npc.desafiar(sc, jugador, zona, vigia.nombre(), vigia.id());
+            } else {
+                System.out.println("\n¡La hierba se mueve!");
                 int nivel = zona.getNivelMin()
                         + RAND.nextInt(zona.getNivelMax() - zona.getNivelMin() + 1)
                         + gen.getBonusNivel();

@@ -25,6 +25,9 @@ public class Jugador implements Serializable {
     public enum Genero { HOMBRE, MUJER }
     private Genero genero = Genero.HOMBRE;
     private String nombre;
+    private Set<String> entrenadoresVencidos = new LinkedHashSet<>();
+    boolean vencido(String id) { return entrenadoresVencidos.contains(id); }
+    void registrarVictoria(String id) { entrenadoresVencidos.add(id); }
 
     public Genero getGenero() { return genero; }
     public void setGenero(Genero genero) { this.genero = java.util.Objects.requireNonNull(genero); }
@@ -251,6 +254,7 @@ public class Jugador implements Serializable {
     @SuppressWarnings("unchecked")
     private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
+        if (entrenadoresVencidos == null) entrenadoresVencidos = new LinkedHashSet<>();
         if (genero == null) genero = Genero.HOMBRE;
 
         // Los campos añadidos después de crear una partida vienen a null al cargarla

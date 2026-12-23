@@ -79,7 +79,10 @@ public final class ExploradorMapa {
     }
 
     public record Resultado(boolean encuentro, int x, int y, String evento,
-                            CatalogoMapasGeneracionales.Mapa region) {
+                            CatalogoMapasGeneracionales.Mapa region, VigiaRuta vigia) {
+        public Resultado(boolean encuentro,int x,int y,String evento,CatalogoMapasGeneracionales.Mapa region) {
+            this(encuentro,x,y,evento,region,null);
+        }
         Resultado(boolean encuentro, int x, int y) { this(encuentro,x,y,null,null); }
         public boolean huboEncuentro() { return encuentro; }
         public int getX() { return x; }
@@ -140,7 +143,7 @@ public final class ExploradorMapa {
         mapa.registrar(jugador, salida.x, salida.y);
         var tramo = mapa.en(salida.x,salida.y);
         return new Resultado(salida.encuentro, salida.x-tramo.x(), salida.y-tramo.y(),
-                salida.evento, tramo.region());
+                salida.evento, tramo.region(), salida.vigia());
     }
 
     private static void abrirVentana(Jugador jugador, MundoContinuo mapa, SpriteJugador2D jugadorSprite,
@@ -376,6 +379,12 @@ public final class ExploradorMapa {
                     estado.setText("Has llegado al límite del mundo.");
                     return;
                 }
+                for (VigiaRuta v : mapa.vigias) {
+                    if (v.x()==nx && v.y()==ny) {
+                        estado.setText(v.nombre()+(jugador.vencido(v.id()) ? " · Ya le has ganado." : " · Entrenador de ruta"));
+                        return;
+                    }
+                }
                 boolean puedeNavegar = jugador.puedeNavegarAgua();
                 if (mapa.esAgua(nx, ny) && !puedeNavegar) {
                     estado.setText("El agua te impide avanzar. Necesitas un Pokémon de tipo Agua, Volador o Dragón que esté en pie.");
@@ -401,6 +410,11 @@ public final class ExploradorMapa {
                     if (evento != null) {
                         // Al volver al exterior se conserva la casilla anterior a la puerta.
                         resultado.set(new Resultado(false, p.x, p.y, evento, null));
+                    } else if (lienzo.detectar(jugador,p.x,p.y,estado,v -> {
+                        resultado.set(new Resultado(true,nx,ny,null,null,v));
+                        cerrar.run();
+                    })) {
+                        return;
                     } else if (hayEncuentro) {
                         resultado.set(new Resultado(true, nx, ny));
                         estado.setText("¡Algo se mueve entre la hierba!");
@@ -1287,7 +1301,37 @@ public final class ExploradorMapa {
 
         Posicion getPosicion() { return new Posicion(jugadorX, jugadorY); }
         double[] posicionInterpolada() { return new double[]{pantallaX, pantallaY}; }
-        boolean estaMoviendo() { return moviendo; }
+        private VigiaRuta activo;
+        private double avanceNpc;
+        private Timer acercamiento;
+
+        boolean estaMoviendo() { return moviendo || acercamiento!=null; }
+
+        private boolean detectar(Jugador jugador,int anteriorX,int anteriorY,JLabel estado,
+                                 java.util.function.Consumer<VigiaRuta> fin) {
+            for (VigiaRuta v : mapa.vigias) {
+                int distancia=v.detectar(mapa,jugador,anteriorX,anteriorY,jugadorX,jugadorY);
+                if (distancia==0) continue;
+                pasos.cancelar();
+                activo=v;
+                mirar(-v.dx(),-v.dy());
+                estado.setText("¡"+v.nombre()+" te ha visto!");
+                long inicio=System.nanoTime();
+                acercamiento=new Timer(16,e->{
+                    long ms=(System.nanoTime()-inicio)/1_000_000L;
+                    avanceNpc=Math.min(distancia-1,Math.max(0,ms-520)/155.0);
+                    repaint();
+                    if (ms>=720+155*(distancia-1)) {
+                        acercamiento.stop();
+                        acercamiento=null;
+                        fin.accept(v);
+                    }
+                });
+                acercamiento.start();
+                return true;
+            }
+            return false;
+        }
 
         void mirar(int dx, int dy) {
             if (dy > 0) direccion = SpriteJugador2D.FRENTE;
@@ -1324,6 +1368,8 @@ public final class ExploradorMapa {
         }
 
         void detenerTodo() {
+            if (acercamiento!=null) acercamiento.stop();
+            acercamiento=null;
             if (pasos!=null) pasos.cancelar();
             detenerAnimacion();
             if (ambienteTimer != null) ambienteTimer.stop();
@@ -1347,6 +1393,10 @@ public final class ExploradorMapa {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             int tam = escalaCasilla();
             pintarTerreno(g, mapa, tam, faseAgua, ambienteTimer != null);
+            for (VigiaRuta v : mapa.vigias) {
+                if (v.x()==jugadorX && v.y()==jugadorY) continue;
+                v.pintar(g,tam,v==activo ? avanceNpc : 0,v==activo);
+            }
             int x = (int) Math.round(pantallaX * tam);
             int y = (int) Math.round(pantallaY * tam);
             // Sombra corta y discreta bajo los pies, hecha con píxeles escalados.
