@@ -11,6 +11,8 @@ public final class AtlasUsuarioFase2SmokeTest {
     private AtlasUsuarioFase2SmokeTest(){}
 
     public static void main(String[] args) throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(AtlasUsuarioFase2SmokeTest::probarSecuencia);
+        probarTrucos();
         AtlasUsuario16 atlas=AtlasUsuario16.cargar();
         assert AtlasUsuario16.piezasInterior().size()==22
                 : "Deben registrarse 22 recortes del tileset del usuario";
@@ -36,6 +38,52 @@ public final class AtlasUsuarioFase2SmokeTest {
             for(int v=0;v<variantes;v++) comprobarSala(atlas,tipo,v);
         }
         System.out.println("AtlasUsuarioFase2SmokeTest: 22 recortes y 6 interiores jugables OK");
+    }
+
+    private static void escribir(javax.swing.JPanel panel,String numeros,int base){
+        for(char c:numeros.toCharArray()){
+            var tecla=javax.swing.KeyStroke.getKeyStroke(base+c-'0',0);
+            Object clave=panel.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(tecla);
+            if(clave!=null) panel.getActionMap().get(clave).actionPerformed(
+                    new java.awt.event.ActionEvent(panel,java.awt.event.ActionEvent.ACTION_PERFORMED,""));
+        }
+    }
+
+    private static void probarSecuencia(){
+        int fila=java.awt.event.KeyEvent.VK_0, pad=java.awt.event.KeyEvent.VK_NUMPAD0;
+        var veces=new java.util.concurrent.atomic.AtomicInteger();
+        for(String evento:new String[]{"CASA","TIENDA","CENTRO_POKEMON","GIMNASIO","CASINO","GOBIERNO",null}){
+            var sala=new javax.swing.JPanel();
+            MenuTrucos.instalar(sala,evento,veces::incrementAndGet);
+            escribir(sala,"777999222",fila);
+        }
+        var sala=new javax.swing.JPanel();
+        MenuTrucos.instalar(sala,"CASA_MAMA",veces::incrementAndGet);
+        escribir(sala,"77799922177799922",fila);
+        assert veces.get()==0;
+        escribir(sala,"2",fila);
+        assert veces.get()==1;
+        escribir(sala,"777999222",pad);
+        assert veces.get()==2;
+        escribir(sala,"777999",fila);
+        var nueva=new javax.swing.JPanel();
+        MenuTrucos.instalar(nueva,"CASA_MAMA",veces::incrementAndGet);
+        escribir(nueva,"222",pad);
+        assert veces.get()==2;
+    }
+
+    private static void probarTrucos(){
+        if(UIJuego.disponible())return;
+        var base=new PokemonBase("Prueba","Normal",null,45,45,45,45,0,null,java.util.List.of());
+        var jugador=new Jugador("Prueba",new PokemonLuchador(base,5,0),500);
+        MenuTrucos.abrir(new java.util.Scanner("1\n750\n"),jugador);
+        assert jugador.getDinero()==1250;
+        MenuTrucos.abrir(new java.util.Scanner("1\n2147483647\n"),jugador);
+        assert jugador.getDinero()==1250;
+        MenuTrucos.abrir(new java.util.Scanner("5\n"),jugador);
+        assert jugador.getGeneracionMaxima()==Generacion.values().length;
+        MenuTrucos.abrir(new java.util.Scanner("8\n"),jugador);
+        assert Jugador.tieneObjetoClave("Banda Dinamax");
     }
 
     private static void comprobarSala(AtlasUsuario16 atlas,InterioresAtlasUsuario.Tipo tipo,int variante){

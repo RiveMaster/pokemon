@@ -72,7 +72,8 @@ final class VisitaInterior {
         };
         // El combate espera eventos de Swing. Siempre se inicia desde el hilo del juego.
         boolean[] abrirServicio = {false};
-        Runnable mostrar = () -> abrirSala(null, sala, titulo, null, (ventana, m) -> {
+        Runnable mostrar = () -> abrirSala(null, sala, titulo, null, evento,
+                () -> MenuTrucos.abrir(sc,jugador), (ventana, m) -> {
             switch (accion(tipo, m.sprite())) {
                 case PC -> Jugador.menuPC(sc);
                 case CURAR -> {

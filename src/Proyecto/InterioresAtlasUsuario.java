@@ -224,12 +224,12 @@ public final class InterioresAtlasUsuario {
      */
     public static void visitar(JFrame padre,AtlasUsuario16 atlas,Tipo tipo,Runnable volver,
                                 java.util.function.Consumer<Mueble> servicio){
-        abrirSala(padre, generar(tipo,atlas), tipo.name().replace('_',' '), volver,
+        abrirSala(padre, generar(tipo,atlas), tipo.name().replace('_',' '), volver, null, null,
                 servicio == null ? null : (v,m) -> servicio.accept(m));
     }
 
     static void abrirSala(JFrame padre, Interior i, String titulo, Runnable volver,
-                          java.util.function.BiConsumer<JDialog,Mueble> servicio) {
+                          String evento, Runnable trucos, java.util.function.BiConsumer<JDialog,Mueble> servicio) {
         AtlasUsuario16 atlas=i.atlas;
         JDialog ventana=new JDialog(padre,titulo,
                 Dialog.ModalityType.DOCUMENT_MODAL);
@@ -376,6 +376,12 @@ public final class InterioresAtlasUsuario {
             }
         }
         Sala lienzo=new Sala();
+        MenuTrucos.instalar(lienzo,evento,()->{
+            lienzo.pasos.cancelar();
+            if(lienzo.actual.esSalida(lienzo.px,lienzo.py))return;
+            trucos.run();
+            lienzo.requestFocusInWindow();
+        });
         ventana.addWindowFocusListener(new java.awt.event.WindowAdapter(){
             @Override public void windowLostFocus(java.awt.event.WindowEvent e){lienzo.pasos.cancelar();}
         });
