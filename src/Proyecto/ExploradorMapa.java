@@ -58,7 +58,7 @@ public final class ExploradorMapa {
         aventura = atlas = null;
     }
 
-    private static synchronized MundoContinuo mundo(Generacion gen, boolean regional) {
+    static synchronized MundoContinuo mundo(Generacion gen, boolean regional) {
         AtlasCorregido actual = AtlasCorregido.actual();
         if (actual != recursos) {
             invalidarMundos();
@@ -155,7 +155,7 @@ public final class ExploradorMapa {
         estado.setForeground(Color.WHITE);
         estado.setFont(new Font("SansSerif", Font.BOLD, 14));
         estado.setBorder(BorderFactory.createEmptyBorder(11, 16, 11, 16));
-        JLabel ayuda = new JLabel("WASD / flechas · Mayús para correr · T para chatear · Esc para volver");
+        JLabel ayuda = new JLabel("WASD / flechas · Mayús para correr · M para mapa · T para chatear · Esc para volver");
         ayuda.setFont(new Font("SansSerif", Font.PLAIN, 13));
         ayuda.setForeground(new Color(64, 79, 96));
         ayuda.setBorder(BorderFactory.createEmptyBorder(5, 4, 8, 4));
@@ -255,7 +255,7 @@ public final class ExploradorMapa {
                 @Override public void windowClosed(WindowEvent e){cuenta.stop();}
             });
             cuenta.start();
-            ayuda.setText("WASD / flechas · Mayús para correr · Hierba alta para capturar · Esc para salir del safari");
+            ayuda.setText("WASD / flechas · Mayús para correr · M para mapa · Esc para salir del safari");
         }
         actualizarEstado(estado, jugador, lienzo, mapa);
         RedLAN redInicial = RedLAN.actual();
@@ -406,12 +406,22 @@ public final class ExploradorMapa {
                         estado.setText("¡Algo se mueve entre la hierba!");
                     }
                     if (evento != null || hayEncuentro || lienzo.salirTrasPaso) cerrar.run();
-                    else lienzo.pasos.continuar();
+                    else if(lienzo.mapaPendiente!=null){
+                        Runnable abrir=lienzo.mapaPendiente;
+                        lienzo.mapaPendiente=null;
+                        abrir.run();
+                    }else lienzo.pasos.continuar();
                 });
                 actualizarEstado(estado, jugador, lienzo, mapa);
             }
         }
         Movimiento movimiento = new Movimiento();
+        MapaVisual.instalar(lienzo,()->!chat.estaEscribiendo() && resultado.get()==null && !lienzo.salirTrasPaso,()->{
+            lienzo.pasos.cancelar();
+            Runnable mostrar=()->MapaVisual.abrir(lienzo,jugador,mapa,new Point(lienzo.jugadorX,lienzo.jugadorY));
+            if(lienzo.estaMoviendo()) lienzo.mapaPendiente=mostrar;
+            else mostrar.run();
+        });
         lienzo.pasos = new ControlPaso(lienzo, () -> chat.estaEscribiendo() ||
                 resultado.get()!=null || lienzo.salirTrasPaso, movimiento::avanzar);
 
@@ -1219,6 +1229,7 @@ public final class ExploradorMapa {
         private int pasoSecuencia;
         private int fotogramaPaso;
         private ControlPaso pasos;
+        private Runnable mapaPendiente;
         private boolean moviendo, salirTrasPaso;
         private Timer pasoTimer;
         private Timer ambienteTimer;

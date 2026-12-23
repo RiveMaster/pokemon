@@ -8,6 +8,14 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Mapa de la generación
+
+Pulsa **M** para consultar el mapa y **M** o **Esc** para volver al juego. El punto rojo indica tu posición. En interiores se muestra el punto de regreso a la calle. Pasa el ratón por los pueblos y las rutas para consultar sus nombres y servicios. En ventanas pequeñas el nombre aparece al pie del mapa.
+
+En el atlas y en la Zona Safari, **M** abre el plano local y **G** cambia a la región de la aventura. El reloj del Safari sigue corriendo mientras consultas el mapa.
+
+![Mapa de la primera generación con el jugador en Villaverde](docs/MapaVisual.png)
+
 ## Zona Safari
 
 Desde la plaza de Villaverde, sube por la avenida hasta el cartel **SAFARI** en el borde norte. Pisa el portón y confirma el pago de **500 €**. El pase dura **20 minutos de reloj**. Si sales por la puerta sur o pulsas Esc, puedes volver a entrar con el tiempo restante sin pagar de nuevo.

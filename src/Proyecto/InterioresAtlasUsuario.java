@@ -224,18 +224,18 @@ public final class InterioresAtlasUsuario {
      */
     public static void visitar(JFrame padre,AtlasUsuario16 atlas,Tipo tipo,Runnable volver,
                                 java.util.function.Consumer<Mueble> servicio){
-        abrirSala(padre, generar(tipo,atlas), tipo.name().replace('_',' '), volver, null, null,
+        abrirSala(padre, generar(tipo,atlas), tipo.name().replace('_',' '), volver, null, null, null,
                 servicio == null ? null : (v,m) -> servicio.accept(m));
     }
 
     static void abrirSala(JFrame padre, Interior i, String titulo, Runnable volver,
-                          String evento, Runnable trucos, java.util.function.BiConsumer<JDialog,Mueble> servicio) {
+                          Jugador personaje, String evento, Runnable trucos, java.util.function.BiConsumer<JDialog,Mueble> servicio) {
         AtlasUsuario16 atlas=i.atlas;
         JDialog ventana=new JDialog(padre,titulo,
                 Dialog.ModalityType.DOCUMENT_MODAL);
         ventana.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         ventana.setLayout(new BorderLayout());
-        JLabel estado=new JLabel(" WASD / flechas · Mayús para correr · E para interactuar · Esc para salir");
+        JLabel estado=new JLabel(" WASD / flechas · Mayús para correr · M para mapa · E para interactuar · Esc para salir");
         estado.setBorder(BorderFactory.createEmptyBorder(8,10,8,10));
         ventana.add(estado,BorderLayout.NORTH);
         class Sala extends JPanel {
@@ -376,6 +376,10 @@ public final class InterioresAtlasUsuario {
             }
         }
         Sala lienzo=new Sala();
+        if(personaje!=null) MapaVisual.instalar(lienzo,()->!lienzo.actual.esSalida(lienzo.px,lienzo.py),()->{
+            lienzo.pasos.cancelar();
+            MapaVisual.abrirRegion(lienzo,personaje);
+        });
         MenuTrucos.instalar(lienzo,evento,()->{
             lienzo.pasos.cancelar();
             if(lienzo.actual.esSalida(lienzo.px,lienzo.py))return;

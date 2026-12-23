@@ -87,7 +87,8 @@ public final class ExploradorMapaSmokeTest {
         var entrada=javax.swing.KeyStroke.getKeyStroke(nombre);
         Object clave=panel.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(entrada);
         comprobar(clave!=null,"falta la tecla "+nombre);
-        panel.getActionMap().get(clave).actionPerformed(null);
+        panel.getActionMap().get(clave).actionPerformed(
+                new java.awt.event.ActionEvent(panel,java.awt.event.ActionEvent.ACTION_PERFORMED,nombre));
     }
 
     private static void probarTeclas(){
@@ -108,12 +109,39 @@ public final class ExploradorMapaSmokeTest {
         comprobar(pasos.size()==2 && pasos.get(1).y==-1,"no se detuvo al soltar");
         tecla(panel,"shift RIGHT");
         comprobar(pasos.size()==3 && pasos.get(2).x==1,"falló correr con flechas");
+        var aperturas=new java.util.concurrent.atomic.AtomicInteger();
+        MapaVisual.instalar(panel,()->!chat.estaEscribiendo(),aperturas::incrementAndGet);
+        tecla(panel,"released M");
+        tecla(panel,"shift released M");
+        comprobar(aperturas.get()==2,"M no abre el mapa");
         chat.abrirEntrada();
+        tecla(panel,"released M");
+        comprobar(aperturas.get()==2,"M abrió el mapa mientras se escribía");
         control.continuar();
         tecla(panel,"shift D");
         chat.cancelarEntrada();
         control.continuar();
         comprobar(pasos.size()==3,"se movió al escribir en el chat");
+    }
+
+    private static void probarPlano(MundoContinuo mundo,java.awt.Point punto){
+        var vista=new MapaVisual(mundo,Generacion.GEN1,punto);
+        for(int ancho:new int[]{640,1060}){
+            vista.setSize(ancho,ancho==640?400:804);
+            var im=new java.awt.image.BufferedImage(ancho,vista.getHeight(),java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var g=im.createGraphics();
+            vista.paint(g);
+            g.dispose();
+            var pin=vista.pixel(punto.x,punto.y);
+            comprobar(punto.equals(vista.casilla(pin)),"posición del mapa desalineada");
+            comprobar((im.getRGB(pin.x,pin.y)&0xffffff)==0xe8404e,"falta marcador");
+            comprobar(vista.casilla(new java.awt.Point(0,0))==null,"cabecera fuera del mapa");
+            for(var tramo:mundo.tramos){
+                var centro=tramo.global(tramo.datos().ancho/2,tramo.datos().alto/2);
+                var casilla=vista.casilla(vista.pixel(centro.x,centro.y));
+                comprobar(mundo.en(casilla.x,casilla.y)==tramo,"selección incorrecta "+tramo.nombre());
+            }
+        }
     }
 
     private static void probarPasoSwing(Jugador jugador) throws Exception {
@@ -124,6 +152,9 @@ public final class ExploradorMapaSmokeTest {
         var panel = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.MapaCanvas>();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             var lienzo = new ExploradorMapa.MapaCanvas(mundo, SpriteJugador2D.provisional(), x-1,y,mundo.red);
+            probarPlano(mundo,new java.awt.Point(18,12));
+            probarPlano(MundoContinuo.safari(Generacion.GEN1),new java.awt.Point(36,45));
+            probarPlano(MundoContinuo.atlas(Generacion.GEN1),new java.awt.Point(18,12));
             panel.set(lienzo);
             ExploradorMapa.instalarMovimiento(jugador,mundo,lienzo,new javax.swing.JLabel(),resultado,
                     () -> cierre.set(true),new ChatExploracion(lienzo));
