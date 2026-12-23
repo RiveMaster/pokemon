@@ -8,6 +8,12 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Plazas y barrios
+
+Las 12 localidades tienen planos distintos, con ocho edificios cada una. La avenida que atraviesa la plaza de norte a sur y la que va de este a oeste comunican con los lugares vecinos. Las calles laterales llevan a las viviendas, comercios y gimnasios. En Villaverde, el centro y la tienda quedan al norte de la plaza y la casa de mamá queda al suroeste.
+
+![Plaza y barrios de Villaverde en la primera generación](docs/Barrios.png)
+
 ## Mapa de la generación
 
 Pulsa **M** para consultar el mapa y **M** o **Esc** para volver al juego. El punto rojo indica tu posición. En interiores se muestra el punto de regreso a la calle. Pasa el ratón por los pueblos y las rutas para consultar sus nombres y servicios. En ventanas pequeñas el nombre aparece al pie del mapa.
@@ -32,13 +38,13 @@ El portón se genera en el mapa base de aventura. La distribución lineal con ma
 
 ## Qué se carga
 
-La aventura usa el recorrido de Studio, con 23 lugares y 216 × 192 casillas en cuatro filas conectadas en la configuración base. El primer acceso prepara el recorrido completo de la generación activa. Las siguientes visitas reutilizan esos datos. La cámara pinta únicamente el área visible. Al cambiar de generación se genera el recorrido correspondiente.
+La aventura usa el recorrido de Studio, con 23 lugares y 360 × 240 casillas en cuatro filas conectadas en la configuración base. El primer acceso prepara el recorrido completo de la generación activa. Las siguientes visitas reutilizan esos datos. La cámara pinta únicamente el área visible. Al cambiar de generación se genera el recorrido correspondiente.
 
 El atlas regional mantiene su función de exploración independiente. Elige un punto inicial y camina entre sus 12 lugares. Los interiores y combates se siguen abriendo aparte y, al volver, conservas tu punto de retorno.
 
 ## Partidas y red
 
-Las partidas guardan la zona y las coordenadas locales como antes. El multijugador usa coordenadas globales por generación y distingue aventura de atlas. Todos los jugadores deben tener la misma versión, el mismo orden de zonas y las mismas dimensiones de los mapas personalizados.
+Las partidas conservan la zona y las coordenadas locales. Si al actualizar el mapa tu casilla está bloqueada o coincide con una puerta, reapareces en la plaza o en un sendero de la ruta. El multijugador usa coordenadas globales por generación y distingue aventura de atlas. La región ampliada usa una sala de red distinta de la anterior. Todos los jugadores deben tener la misma versión, el mismo orden de zonas y las mismas dimensiones de los mapas personalizados.
 
 Si hay algún mapa .pmap personalizado, el recorrido tiene otra longitud o el penúltimo lugar no es una ruta, se conserva la distribución lineal. Los mapas .pmap mantienen sus colisiones y objetos. El editor debe dejar accesibles sus bordes laterales a media altura para enlazarlos con sus vecinos. Reinicia la partida si has cambiado estos archivos durante la exploración.
 

@@ -16,7 +16,8 @@ import java.util.Random;
 public final class MapasRegion2D {
     public static final int ANCHO = 36;
     public static final int ALTO = 24;
-    static final int ALTO_REGION = 2 * ALTO;
+    static final int ANCHO_REGION = 60, ALTO_REGION = 60;
+    static final int EJE_X = ANCHO_REGION/2, EJE_Y = ALTO_REGION/2;
     public static final byte NORMAL = 0, BLOQUEO = 1, HIERBA = 2, AGUA = 3;
 
     public record Puerta(int x, int y, String servicio) { }
@@ -62,8 +63,9 @@ public final class MapasRegion2D {
                 arbol, arbol2, arbusto, columna, senal, lampara, puente, valla,
                 nieve, piedra, suelo;
         Estado(CatalogoMapasGeneracionales.Mapa mapa, boolean oeste, boolean este, int columnas) {
-            w=ANCHO*Math.max(1,columnas);
-            h=columnas>0 ? ALTO_REGION : ALTO;
+            boolean safari="SAFARI".equals(mapa.bioma());
+            w=columnas==0 ? ANCHO : columnas*(safari ? ANCHO : ANCHO_REGION);
+            h=columnas==0 ? ALTO : safari ? 2*ALTO : ALTO_REGION;
             capas=new int[3][w*h];
             colisiones=new boolean[w*h];
             manuales=new boolean[w*h];
@@ -301,9 +303,8 @@ public final class MapasRegion2D {
             e.rnd.setSeed(mapa.semilla() + 7919L * ubicacion.ordinal());
             if (Mapa.zonaDe(ubicacion)!=null) rutaAbierta(e,ubicacion);
             else {
-                ciudad(e,ubicacion);
-                parque(e);
-                if(ubicacion==Ubicacion.VILLAVERDE) porton(e,18,0,ZonaSafari.ENTRADA);
+                localidad(e,ubicacion);
+                if(ubicacion==Ubicacion.VILLAVERDE) porton(e,EJE_X,0,ZonaSafari.ENTRADA);
             }
             aplicarCaminosConectados(e);
             return new Resultado(e);
@@ -411,7 +412,7 @@ public final class MapasRegion2D {
             int material=tipo[y][x];
             if(material==0)continue;
             int cardinal=mascaraCamino(tipo,x,y,material,false);
-            if (e.h==ALTO_REGION) {
+            if (e.h>ALTO) {
                 if (y==0) cardinal|=1;
                 if (y==e.h-1) cardinal|=4;
                 if (x==0) cardinal|=8;
@@ -455,40 +456,41 @@ public final class MapasRegion2D {
     private static void rutaAbierta(Estado e, Ubicacion lugar) {
         boolean humedal = lugar==Ubicacion.RUTA4 || lugar==Ubicacion.RUTA8 || lugar==Ubicacion.RUTA9;
         boolean bosque = lugar==Ubicacion.RUTA3 || lugar==Ubicacion.RUTA7 || lugar==Ubicacion.RUTA10;
-        for (int base=0; base<e.w; base+=ANCHO) {
-            int centro=base+ANCHO/2;
+        for (int base=0; base<e.w; base+=ANCHO_REGION) {
+            int centro=base+EJE_X;
             int giro=e.rnd.nextBoolean() ? 1 : -1;
-            int cy=26+e.rnd.nextInt(8);
-            int rx=6+e.rnd.nextInt(4), ry=5+e.rnd.nextInt(3);
-            // Islas de vegetación y charcas, antes de abrir los senderos.
-            for (int j=0;j<4;j++) for (int i=0;i<3;i++) {
-                int px=base+5+i*12+e.rnd.nextInt(3), py=5+j*12+e.rnd.nextInt(3);
-                mancha(e,px,py,4+e.rnd.nextInt(3),4+e.rnd.nextInt(2),e.tallo);
+            // Dos claros enlazados, con agua o arboledas según la ruta.
+            int norte=12+e.rnd.nextInt(5), sur=44+e.rnd.nextInt(5);
+            for (int j=0;j<5;j++) for (int i=0;i<5;i++) {
+                int px=base+4+i*12+e.rnd.nextInt(5), py=4+j*12+e.rnd.nextInt(5);
+                mancha(e,px,py,4+e.rnd.nextInt(4),4+e.rnd.nextInt(3),e.tallo);
             }
-            for (int k=0;k<(bosque ? 14 : 7);k++) {
-                int x=base+3+e.rnd.nextInt(30), y=3+e.rnd.nextInt(e.h-6);
-                mancha(e,x,y,2+e.rnd.nextInt(3),2+e.rnd.nextInt(2),
+            for (int k=0;k<(bosque ? 27 : 15);k++) {
+                int x=base+3+e.rnd.nextInt(ANCHO_REGION-6), y=3+e.rnd.nextInt(e.h-6);
+                mancha(e,x,y,2+e.rnd.nextInt(4),2+e.rnd.nextInt(3),
                         humedal && k%2==0 ? e.agua : e.arbol);
             }
-            mancha(e,centro,cy,rx-2,ry-2,bosque ? e.arbol : e.agua);
-            int cruce=centro+giro*4, nivel=ALTO/2+giro*(3+e.rnd.nextInt(3));
-            int oeste=base+6+e.rnd.nextInt(5), este=base+25+e.rnd.nextInt(5);
-            int salida=humedal ? 24-nivel : bosque ? 12 : nivel;
-            senda(e,base,12, oeste,12, oeste,nivel, cruce,nivel,
-                    cruce,salida, este,salida, este,12, base+ANCHO-1,12);
-            senda(e,centro,0, centro,4, cruce,4, cruce,cy-ry, centro,cy-ry);
+            int a=centro+giro*6,b=centro-giro*6;
+            mancha(e,a,norte,7,5,humedal ? e.agua : e.arbol);
+            mancha(e,b,sur,9,6,bosque ? e.arbol : e.agua);
+            int oeste=base+8+e.rnd.nextInt(6), este=base+ANCHO_REGION-8-e.rnd.nextInt(6);
+            int entrada=EJE_Y+giro*(3+e.rnd.nextInt(3));
+            int salida=humedal ? 2*EJE_Y-entrada : bosque ? EJE_Y : entrada;
+            senda(e,base,EJE_Y, oeste,EJE_Y, oeste,entrada, centro,entrada,
+                    centro,salida, este,salida, este,EJE_Y, base+ANCHO_REGION-1,EJE_Y);
+            senda(e,centro,0, centro,norte-7, a,norte-7);
+            senda(e,a,norte+7, centro,norte+7, centro,sur-8, b,sur-8);
+            senda(e,b,sur+8, centro,sur+8, centro,e.h-1);
             for (int lado : new int[]{-1,1}) {
-                int x=centro+lado*rx;
-                int curva=bosque ? 3 : lado==giro ? 2 : 0;
-                senda(e,centro,cy-ry, x,cy-ry, x,cy, x+lado*curva,cy,
-                        x+lado*curva,cy+ry, centro,cy+ry);
-                if (humedal || (bosque && lado==giro)) {
-                    // Atajo al sendero de la ribera desde el camino del pueblo.
-                    int enlace=lado<0 ? oeste : este;
-                    senda(e,enlace,lado<0 ? nivel : salida, enlace,cy-3, x,cy-3);
-                }
+                int x=a+lado*10, z=b+lado*12;
+                senda(e,a,norte-7, x,norte-7, x,norte+7, a,norte+7);
+                senda(e,b,sur-8, z,sur-8, z,sur+8, b,sur+8);
+                int enlace=lado<0 ? oeste : este;
+                if(humedal || lado==giro)
+                    senda(e,enlace,EJE_Y, enlace,norte, x,norte);
+                if(bosque || lado!=giro)
+                    senda(e,enlace,EJE_Y, enlace,sur, z,sur);
             }
-            senda(e,centro,cy+ry, centro,e.h-1);
         }
     }
 
@@ -544,16 +546,137 @@ public final class MapasRegion2D {
         }
     }
 
-    private static void parque(Estado e) {
-        for (int lado : new int[]{-1,1}) {
-            int x=18+lado*(8+e.rnd.nextInt(3));
-            int y=32+e.rnd.nextInt(6);
-            mancha(e,x,y,7,8,e.flores);
-            mancha(e,x,y,5,4,e.rnd.nextBoolean() ? e.arbol : e.agua);
-            mancha(e,x,44,6,2,e.arbol);
-            senda(e,18,24, x,24, x,y-5);
+    // Solares numerados por filas de oeste a este. Cada plano identifica, en
+    // orden, centro, tienda, gimnasio/casino, casa, casa de mamá, casa, sede y casa.
+    private static int[] solares(Ubicacion lugar){
+        return switch(lugar){
+            case VILLAVERDE   -> new int[]{5,6,3,0,9,11,13,14};
+            case NAVA         -> new int[]{6,9,1,7,8,2,12,15};
+            case OVIEDO       -> new int[]{9,5,2,4,0,10,14,11};
+            case LLANES       -> new int[]{4,6,10,1,7,12,13,15};
+            case GIJON        -> new int[]{5,10,7,3,8,9,12,14};
+            case COMILLAS     -> new int[]{10,6,4,1,3,9,13,15};
+            case SANTANDER    -> new int[]{6,5,9,0,4,11,12,15};
+            case LAREDO       -> new int[]{9,7,5,2,3,8,13,14};
+            case BILBAO       -> new int[]{5,9,6,1,2,4,10,15};
+            case ORDUNA       -> new int[]{6,10,0,4,5,8,14,11};
+            case VITORIA      -> new int[]{9,10,5,0,3,8,6,15};
+            case ALDEA_SOMBRIA -> new int[]{10,5,2,4,8,11,13,15};
+            default -> new int[]{5,6,9,3,8,11,12,14};
+        };
+    }
+
+    private static void jardin(Estado e,int x,int y,int estilo){
+        switch(estilo){
+            case 0,4 -> {
+                int rx=estilo==0?5:3;
+                mancha(e,x,y,rx,4,e.agua);
+                for(int lado:new int[]{-1,1}){
+                    e.solido(x+5*lado,y-4,e.arbol);
+                    e.suelo(x+5*lado,y-3,e.flores);
+                    e.suelo(x+4*lado,y+4,e.flores);
+                }
+            }
+            case 1 -> {
+                // Paseo entre dos parterres con setos.
+                for(int lado:new int[]{-1,1}){
+                    for(int i=-3;i<=3;i++){
+                        e.solido(x+lado*4,y+i,e.arbusto);
+                        e.suelo(x+lado*3,y+i,e.flores);
+                    }
+                    e.solido(x+lado*2,y-3,e.lampara);
+                }
+                senda(e,x,y-2,x,y+4);
+            }
+            case 2 -> {
+                for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+                    int u=x+4*i,v=y+3*j;
+                    e.solido(u,v,j==0?e.arbol2:e.arbol);
+                    e.suelo(u+1,v+1,e.flores);
+                }
+            }
+            default -> {
+                mancha(e,x-2,y-1,3,3,e.arbol);
+                mancha(e,x+2,y+2,3,2,e.arbol);
+                mancha(e,x+3,y-2,2,2,e.flores);
+            }
         }
-        senda(e,18,0,18,e.h-1);
+    }
+
+    private static void localidad(Estado e,Ubicacion lugar){
+        int[] plano=solares(lugar);
+        int[] columnas={7,21,39,52}, filas={9,22,39,52};
+        boolean[] ocupado=new boolean[16];
+        for(int solar:plano) ocupado[solar]=true;
+        int[] calles={14,46};
+        // Distribuye dos estanques, dos jardines y cuatro zonas arboladas.
+        var parques=new ArrayList<>(List.of(0,1,2,3,4,1,2,3));
+        java.util.Collections.shuffle(parques,e.rnd);
+        for(int solar=0;solar<16;solar++){
+            if(ocupado[solar])continue;
+            int x=columnas[solar%4],y=filas[solar/4]-2;
+            int estilo=parques.remove(parques.size()-1);
+            jardin(e,x,y,estilo);
+            if(estilo==1){
+                if(solar>=4 && solar<12) senda(e,x,y,x,EJE_Y);
+                else {
+                    int calle=calles[(solar%4)/2];
+                    senda(e,x,y+4, x,y+5, calle,y+5, calle,EJE_Y);
+                }
+            }
+        }
+        // Avenida principal y plaza. Los jardines ocupan las esquinas de la plaza.
+        senda(e,EJE_X,0,EJE_X,e.h-1);
+        senda(e,0,EJE_Y,e.w-1,EJE_Y);
+        for(int y=26;y<=33;y++)for(int x=24;x<=35;x++)e.dejarPaso(x,y);
+        for(int x:new int[]{24,34})for(int y:new int[]{26,32}){
+            for(int j=0;j<2;j++)for(int k=0;k<2;k++)e.suelo(x+k,y+j,e.flores);
+            e.solido(x,y,e.lampara);
+        }
+        // Calles secundarias: solo se prolongan hasta las parcelas que sirven.
+        for(int lado=0;lado<2;lado++){
+            int calle=calles[lado];
+            int norte=ocupado[lado*2] || ocupado[lado*2+1] ? 12 : 25;
+            int sur=ocupado[12+lado*2] || ocupado[13+lado*2] ? 55 : 42;
+            senda(e,calle,norte,calle,sur);
+            int paseo=(lugar.ordinal()+lado)%2==0 ? norte : sur;
+            senda(e,calle,paseo,EJE_X,paseo);
+        }
+        String[] tipos=servicios(lugar,e.mapa.bioma().equals("CIUDAD"));
+        for(int i=0;i<plano.length;i++){
+            int solar=plano[i],col=solar%4;
+            int x=columnas[col]+e.rnd.nextInt(3)-1;
+            int y=filas[solar/4]+e.rnd.nextInt(3)-1;
+            int calle=calles[col/2];
+            int ancho=tipos[i].equals("GIMNASIO")?9:tipos[i].equals("CASA") && i%2==0?6:7;
+            int paso=filas[solar/4]+3;
+            senda(e,x,y+2, x,paso, calle,paso);
+            // Enlace corto de los servicios próximos a la plaza.
+            if((col==1 || col==2) && (solar/4==1 || solar/4==2))
+                senda(e,x,paso,EJE_X,paso);
+            edificio(e,x-ancho/2,y-6,ancho,7,tipos[i],i+lugar.ordinal()*3+e.mapa.generacion().getNumero());
+            for(int lado:new int[]{-1,1}){
+                e.suelo(x+lado*2,y+1,e.flores);
+                e.solido(x+lado*3,y+1,e.arbusto);
+            }
+        }
+        for(int x:new int[]{2,57})for(int y=2;y<e.h-1;y+=3){
+            int k=e.pos(x,y);
+            if(Math.abs(y-EJE_Y)>3 && e.capas[2][k]<0 && !e.colisiones[k] && e.rnd.nextBoolean())
+                e.solido(x,y,e.rnd.nextBoolean()?e.arbol:e.arbol2);
+        }
+    }
+
+    private static String[] servicios(Ubicacion ubicacion,boolean grande){
+        String[] edificios={"CENTRO_POKEMON","TIENDA",grande?"GIMNASIO":"CASA",
+                "CASA","CASA","CASA","CASA","CASA"};
+        if(ubicacion!=null){
+            if(Gimnasio.deCiudad(ubicacion)==null) edificios[2]="CASA";
+            if(ubicacion==Ubicacion.COMILLAS)edificios[2]="CASINO";
+            if(ubicacion==Ubicacion.VITORIA)edificios[6]="GOBIERNO";
+            if(ubicacion==Ubicacion.VILLAVERDE)edificios[4]="CASA_MAMA";
+        }
+        return edificios;
     }
 
     private static void mancha(Estado e,int cx,int cy,int rx,int ry,int tile) {
@@ -611,19 +734,7 @@ public final class MapasRegion2D {
         int[] by={1,1,1,1,14,14,14,14};
         int[] ancho={7,6,7,6,7,6,7,6};
         int[] alto={7,7,7,7,7,7,7,7};
-        String[] edificios={"CENTRO_POKEMON","TIENDA",
-                grande?"GIMNASIO":"CASA","CASA",
-                "CASA","CASA","CASA","CASA"};
-        if(ubicacion!=null){
-            // El gimnasio y los servicios conservan las reglas de la ciudad.
-            if(Gimnasio.deCiudad(ubicacion)==null) edificios[2]="CASA";
-            if(ubicacion==Ubicacion.COMILLAS)edificios[2]="CASINO";
-            if(ubicacion==Ubicacion.VITORIA)edificios[6]="GOBIERNO";
-            if(ubicacion==Ubicacion.VILLAVERDE)edificios[4]="CASA_MAMA";
-        }else{
-            // Atlas libre: un pueblo tiene casas, una ciudad tiene gimnasio.
-            if(!grande)edificios[2]="CASA";
-        }
+        String[] edificios=servicios(ubicacion,grande);
         for(int i=0;i<bx.length;i++){
             // Distintas cubiertas y colores según localidad; el servicio
             // real asociado a la puerta no cambia.

@@ -216,8 +216,8 @@ final class MapaVisual extends JPanel {
                 g.drawRect(centro.x-w/2,centro.y-h/2,w-1,h-1);
             }
             if(h>=24)etiqueta(g,corto(t.nombre()),centro,t==seleccionado,w);
-            if(t.lugar()==Ubicacion.VILLAVERDE && ZonaSafari.ENTRADA.equals(t.datos().eventoEn(18,0)))
-                etiqueta(g,"↑ Safari",pixel(t.x()+17.5,t.y()+3),false,w);
+            if(t.lugar()==Ubicacion.VILLAVERDE && ZonaSafari.ENTRADA.equals(t.datos().eventoEn(MapasRegion2D.EJE_X,0)))
+                etiqueta(g,"↑ Safari",pixel(t.x()+MapasRegion2D.EJE_X-0.5,t.y()+4),false,w);
         }
         Point pin=pixel(jugador.x,jugador.y);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);

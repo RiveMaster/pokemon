@@ -146,13 +146,13 @@ public final class ExploradorMapaSmokeTest {
 
     private static void probarPasoSwing(Jugador jugador) throws Exception {
         MundoContinuo mundo = MundoContinuo.aventura(Generacion.GEN1);
-        int x = mundo.tramos.get(1).x(), y = 12;
+        int x = mundo.tramos.get(1).x(), y = 30;
         var resultado = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.Resultado>();
         var cierre = new java.util.concurrent.atomic.AtomicBoolean();
         var panel = new java.util.concurrent.atomic.AtomicReference<ExploradorMapa.MapaCanvas>();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             var lienzo = new ExploradorMapa.MapaCanvas(mundo, SpriteJugador2D.provisional(), x-1,y,mundo.red);
-            probarPlano(mundo,new java.awt.Point(18,12));
+            probarPlano(mundo,new java.awt.Point(30,30));
             probarPlano(MundoContinuo.safari(Generacion.GEN1),new java.awt.Point(36,45));
             probarPlano(MundoContinuo.atlas(Generacion.GEN1),new java.awt.Point(18,12));
             panel.set(lienzo);
@@ -240,7 +240,7 @@ public final class ExploradorMapaSmokeTest {
         comprobar(visitado[47][36] && visitado[47][35],"salida inaccesible");
         for(int n:zonas)comprobar(n>=150,"hábitat sin hierba accesible");
         jugador.setUbicacion(Ubicacion.VILLAVERDE);
-        jugador.guardarPosicionMapa("VILLAVERDE",18,1);
+        jugador.guardarPosicionMapa("VILLAVERDE",30,1);
         m.registrar(jugador,36,45);
         comprobar(jugador.getUbicacion()==Ubicacion.VILLAVERDE &&
                 jugador.getPosicionMapa("VILLAVERDE")[1]==1,"se perdió el retorno");
@@ -250,10 +250,10 @@ public final class ExploradorMapaSmokeTest {
         for (Generacion gen : Generacion.values()) {
             MundoContinuo mundo = MundoContinuo.aventura(gen);
             comprobar(mundo.tramos.size() == Mapa.getRecorrido().size(), "faltan lugares de la aventura");
-            comprobar(mundo.ancho == 216 && mundo.alto == 192, "dimensiones de la aventura base");
+            comprobar(mundo.ancho == 360 && mundo.alto == 240, "dimensiones de la aventura base");
             comprobarRegion(mundo, jugador);
-            comprobar(ZonaSafari.ENTRADA.equals(mundo.eventoEn(18,0)) &&
-                    ZonaSafari.ENTRADA.equals(mundo.eventoEn(17,0)),"portón norte");
+            comprobar(ZonaSafari.ENTRADA.equals(mundo.eventoEn(30,0)) &&
+                    ZonaSafari.ENTRADA.equals(mundo.eventoEn(29,0)),"portón norte");
             probarSafari(gen,jugador);
             jugador.setUbicacion(Ubicacion.NAVA);
             MundoContinuo atlas = MundoContinuo.atlas(gen);
@@ -265,7 +265,7 @@ public final class ExploradorMapaSmokeTest {
     }
 
     private static boolean[][] recorrer(MundoContinuo mundo, boolean permitirHierba) {
-        return recorrer(mundo,permitirHierba,18,12);
+        return recorrer(mundo,permitirHierba,30,30);
     }
 
     private static boolean[][] recorrer(MundoContinuo mundo, boolean permitirHierba,int inicioX,int inicioY) {
@@ -291,23 +291,33 @@ public final class ExploradorMapaSmokeTest {
         var seguro=recorrer(mundo,false);
         var aPie=recorrer(mundo,true);
         int puertas=0, rutas=0, total=0;
+        var planos=new java.util.HashSet<java.util.List<Integer>>();
         for (var t : mundo.tramos) {
             int hierba=0;
+            var edificios=new java.util.ArrayList<Integer>();
+            int barrios=0;
             jugador.guardarPosicionMapa(t.id(),999,999);
             var inicio=mundo.inicio(jugador,t.id());
             comprobar(seguro[inicio.y][inicio.x], "inicio inseguro "+t.nombre());
-            int x=t.x(), y=t.y()+12;
+            int x=t.x(), y=t.y()+30;
             comprobar(seguro[y][x] && seguro[y][x+t.datos().ancho-1], "paso lateral "+t.nombre());
-            for (int cx=x+18;cx<x+t.datos().ancho;cx+=36) {
-                comprobar(seguro[t.y()][cx] && seguro[t.y()+47][cx], "paso vertical "+t.nombre());
-                mundo.registrar(jugador,cx,t.y());
+            for (int cx=x+30;cx<x+t.datos().ancho;cx+=60) {
+                comprobar(seguro[t.y()][cx] && seguro[t.y()+59][cx], "paso vertical "+t.nombre());
+                int entrada=t.y()+1;
+                mundo.registrar(jugador,cx,entrada);
                 comprobar(jugador.getUbicacion()==t.lugar() &&
-                        mundo.inicio(jugador,t.id()).equals(new java.awt.Point(cx,t.y())), "guardado "+t.nombre());
+                        mundo.inicio(jugador,t.id()).equals(new java.awt.Point(cx,entrada)), "guardado "+t.nombre());
             }
             for (int j=t.y();j<t.y()+t.datos().alto;j++) for (int i=x;i<x+t.datos().ancho;i++) {
                 comprobar(mundo.en(i,j)==t, "tramos solapados");
                 if (mundo.eventoEn(i,j)!=null) {
-                    if(!ZonaSafari.ENTRADA.equals(mundo.eventoEn(i,j)))puertas++;
+                    if(!ZonaSafari.ENTRADA.equals(mundo.eventoEn(i,j))){
+                        puertas++;
+                        int u=i-x,v=j-t.y();
+                        edificios.add(v*60+u);
+                        barrios|=1<<((u<30?0:1)+(v<30?0:2));
+                        comprobar(mundo.eventoEn(i,j+1)==null,"puertas superpuestas");
+                    }
                     comprobar(seguro[j][i] && seguro[j+1][i], "puerta inaccesible "+t.nombre());
                 }
                 if (mundo.hierbaDeRuta(i,j)) {
@@ -315,9 +325,13 @@ public final class ExploradorMapaSmokeTest {
                     if (aPie[j][i]) hierba++;
                 }
             }
+            if(!t.ruta()){
+                comprobar(edificios.size()==8 && barrios==15,"distribución incompleta en "+t.nombre());
+                comprobar(planos.add(edificios),"plano repetido en "+t.nombre());
+            }
             if (t.ruta()) {
                 rutas++;
-                comprobar(hierba>=240, "poca hierba accesible en "+t.nombre()+" "+hierba);
+                comprobar(hierba>=500, "poca hierba accesible en "+t.nombre()+" "+hierba);
                 total+=hierba;
             }
         }

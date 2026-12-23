@@ -449,8 +449,8 @@ public final class ExploradorMapa {
                     (mapa.hierbaDeRuta(p.x,p.y) ? " · Hierba alta" : ""));
             return;
         }
-        if(tramo.lugar()==Ubicacion.VILLAVERDE && ZonaSafari.ENTRADA.equals(tramo.datos().eventoEn(18,0))
-                && p.y-tramo.y()<=13 && Math.abs(p.x-tramo.x()-18)<=4){
+        if(tramo.lugar()==Ubicacion.VILLAVERDE && ZonaSafari.ENTRADA.equals(tramo.datos().eventoEn(MapasRegion2D.EJE_X,0))
+                && p.y-tramo.y()<=MapasRegion2D.EJE_Y && Math.abs(p.x-tramo.x()-MapasRegion2D.EJE_X)<=4){
             long ms=jugador.tiempoSafari(System.currentTimeMillis());
             etiqueta.setText("  Villaverde · ↑ Zona Safari · "+(ms>0 ? "Pase activo"
                     : ZonaSafari.PRECIO+" € por "+ZonaSafari.MINUTOS+" minutos"));

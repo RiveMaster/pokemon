@@ -34,7 +34,7 @@ final class MundoContinuo {
             for (byte tipo : m.tipos) if (tipo == ExploradorMapa.TIPO_AGUA) hayAgua = true;
         }
         agua = hayAgua;
-        ancho = regional ? COLUMNAS * MapasRegion2D.ANCHO : total;
+        ancho = regional ? COLUMNAS * MapasRegion2D.ANCHO_REGION : total;
         alto = regional ? FILAS * MapasRegion2D.ALTO_REGION : arriba + abajo;
         filas = new Tramo[regional ? FILAS : 1][ancho];
         int x = 0;
@@ -69,7 +69,7 @@ final class MundoContinuo {
             MapaDatos datos = ExploradorMapa.cargarMapa(lugar, gen, i>0, i+1<orden.size(), columnas);
             partes.add(new Tramo(lugar, null, datos, 0, 0));
         }
-        return new MundoContinuo(partes, (regional ? "REGION:GEN" : "MUNDO:GEN") + gen.getNumero(), regional);
+        return new MundoContinuo(partes, (regional ? "REGION60:GEN" : "MUNDO:GEN") + gen.getNumero(), regional);
     }
 
     static MundoContinuo safari(Generacion gen) {
@@ -132,8 +132,9 @@ final class MundoContinuo {
         boolean navegar = jugador.puedeNavegarAgua();
         // La mitad geométrica puede caer en una laguna o dentro de la hierba.
         if (filas.length>1 && (guardada==null || guardada.length!=2
-                || !t.datos.puedePisar(guardada[0],guardada[1],navegar))) {
-            return t.ruta() ? t.global(3,12) : t.global(18,12);
+                || !t.datos.puedePisar(guardada[0],guardada[1],navegar)
+                || t.datos.eventoEn(guardada[0],guardada[1])!=null)) {
+            return t.global(t.ruta()?3:MapasRegion2D.EJE_X,MapasRegion2D.EJE_Y);
         }
         Point local = ExploradorMapa.buscarInicio(t.datos, guardada, navegar);
         return t.global(local.x,local.y);
