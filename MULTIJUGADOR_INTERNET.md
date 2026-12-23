@@ -2,11 +2,17 @@
 
 Usad la misma versión del juego y nombres de entrenador distintos. Al entrar en el mapa, pulsad **T** para chatear y **Enter** para enviar. Para veros, coincidid en la misma zona y generación.
 
+## Durante la partida
+
+La cabecera del chat muestra el estado de conexión. Los clientes ven el tiempo de ida y vuelta en milisegundos cuando el servidor responde al sondeo. El anfitrión LAN ve el número de invitados. El historial reciente se conserva en memoria al cambiar de mapa o volver de un combate.
+
+Si se corta la conexión de un invitado, el juego intenta volver a la misma partida en segundo plano. Hace hasta seis intentos, con esperas de 1, 2, 4, 8, 15 y 20 segundos. Puedes seguir caminando. Al reconectar se sincronizan tu posición más reciente y tu personaje. El chat no recupera los mensajes enviados por los demás durante el corte. Si se agotan los intentos, puedes seguir jugando sin conexión.
+
 ## En la misma red
 
 1. El anfitrión elige **Multijugador LAN → Crear partida**.
 2. El resto elige **Multijugador LAN → Buscar partidas** y selecciona al anfitrión.
-3. Si la red bloquea la difusión, selecciona **Escribir IP** y usa la dirección local que muestra el anfitrión.
+3. La búsqueda repite tres veces la consulta en cada red. Si el anfitrión acaba de entrar, pulsa **Actualizar lista**. Si la red bloquea la difusión, selecciona **Escribir IP** y usa la dirección local que muestra el anfitrión.
 
 La conexión usa TCP 47821. La búsqueda usa UDP 47821 en redes IPv4 locales. Permite el juego en el cortafuegos de la red privada. Las redes de invitados pueden impedir el tráfico entre equipos. No hace falta configurar el router. La LAN y el modo directo usan texto sin cifrar.
 
@@ -15,7 +21,7 @@ La conexión usa TCP 47821. La búsqueda usa UDP 47821 en redes IPv4 locales. Pe
 Necesitáis un servidor de salas accesible. Esta rama incluye el programa para alojarlo, sin un servicio público preconfigurado. Solo el servidor necesita un puerto entrante. Ambos jugadores abren conexiones salientes, incluso cuando sus routers están detrás de CGNAT.
 
 1. El organizador elige **Multijugador online → Crear sala sin VPN** e introduce el dominio y puerto de su servidor. Puede omitir el puerto si utiliza 47822.
-2. Copia la invitación y compártela en privado. Incluye la dirección y un código aleatorio de 22 caracteres.
+2. Copia la invitación y compártela en privado. Incluye la dirección y un código aleatorio de 22 caracteres. El organizador puede volver a copiarla con **Invitar** en el chat del mapa.
 3. Los invitados eligen **Multijugador online → Pegar invitación** y pegan el texto completo. No necesitan instalar el servidor.
 4. Si el organizador se desconecta, la sala se cierra. Para volver a jugar juntos, cread otra sala. La partida local continúa tras un corte.
 
@@ -27,7 +33,7 @@ En un equipo con dirección pública, un dominio que resuelva a él y JDK 17 o p
 
 ```bash
 mkdir -p build/salas
-javac -encoding UTF-8 -d build/salas src/Proyecto/{ServidorSalas,RedLAN,DescubrimientoLAN,UPnPPortMapper}.java
+javac -encoding UTF-8 -d build/salas $(find src -name '*.java')
 read -rsp 'Contraseña del archivo PKCS12 ' SALA_PASSWORD
 export SALA_PASSWORD
 java -cp build/salas Proyecto.ServidorSalas /ruta/privada/servidor.p12 47822
@@ -46,4 +52,4 @@ javac -encoding UTF-8 -cp build/salas -d build/salas tests/SalasInternetSmokeTes
 java -ea -cp build/salas Proyecto.SalasInternetSmokeTest
 ```
 
-La prueba crea un certificado temporal, usa la interfaz local y ejecuta dos salas independientes. Verifica descubrimiento dirigido, rechazo de un dominio erróneo, sincronización, nombres duplicados, chat y cierre. Para verificar el despliegue real, conecta dos equipos desde redes distintas y repite el intercambio de mensajes.
+La prueba crea un certificado temporal, usa la interfaz local y ejecuta dos salas independientes. Simula la pérdida de la primera consulta LAN y cortes de transporte en LAN y TLS. Comprueba la reconexión, las posiciones, el movimiento, los avatares, el aislamiento de las salas, el rechazo de un dominio erróneo, los nombres duplicados, el chat y el cierre. Para verificar el despliegue real, conecta dos equipos desde redes distintas y repite el intercambio de mensajes.

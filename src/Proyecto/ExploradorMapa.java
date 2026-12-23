@@ -262,7 +262,7 @@ public final class ExploradorMapa {
         }
         actualizarEstado(estado, jugador, lienzo, mapa);
         RedLAN redInicial = RedLAN.actual();
-        if (redInicial != null && redInicial.estaConectada())
+        if (redInicial != null)
             redInicial.publicarPosicion(mapa.red, inicio.x, inicio.y, jugador.getGenero());
         instalarMovimiento(jugador, mapa, lienzo, estado, resultado, cerrar, chat);
         configurarBotonMovimiento(arriba, lienzo, "arriba");
@@ -404,7 +404,7 @@ public final class ExploradorMapa {
                 int destinoY = evento == null ? ny : p.y;
                 mapa.registrar(jugador,destinoX,destinoY);
                 RedLAN red = RedLAN.actual();
-                if (red != null && red.estaConectada())
+                if (red != null)
                     red.publicarPosicion(mapa.red, destinoX, destinoY, jugador.getGenero());
                 lienzo.caminar(nx, ny, dx, dy, () -> {
                     if (evento != null) {
@@ -1252,11 +1252,21 @@ public final class ExploradorMapa {
         private int faseAgua;
         private int zoomRegional = 1; // 32 px por casilla al iniciar.
 
+        private List<RedLAN.JugadorRemoto> ultimaVista = List.of();
+        private boolean animandoRemotos;
+
         MapaCanvas(MundoContinuo mapa, SpriteJugador2D sprite, int x, int y, String mapaId) {
             this.mapaId = mapaId;
-            redTimer = new Timer(200, e -> {
+            redTimer = new Timer(150, e -> {
                 RedLAN red = RedLAN.actual();
-                if (red != null && red.estaConectada()) repaint();
+                List<RedLAN.JugadorRemoto> vista = red != null && red.estaConectada()
+                        ? red.jugadoresEn(mapaId) : List.of();
+                long ahora = System.nanoTime();
+                boolean animando = vista.stream().anyMatch(j -> j.fotograma(ahora)!=0);
+                if (animando || animandoRemotos || !vista.equals(ultimaVista)) repaint();
+                ultimaVista = vista;
+                animandoRemotos = animando;
+                ((Timer)e.getSource()).setDelay(vista.isEmpty() ? 150 : 33);
             });
             redTimer.setCoalesce(true);
             redTimer.start();
@@ -1409,9 +1419,11 @@ public final class ExploradorMapa {
             if (red != null && red.estaConectada()) {
                 for (RedLAN.JugadorRemoto remoto : red.jugadoresEn(mapaId)) {
                     if (!mapa.dentro(remoto.x, remoto.y)) continue;
-                    int rx = remoto.x * tam, ry = remoto.y * tam;
+                    long ahora = System.nanoTime();
+                    int rx = (int)Math.round(remoto.pantallaX(ahora)*tam);
+                    int ry = (int)Math.round(remoto.pantallaY(ahora)*tam);
                     // La red transmite posiciones, no las hojas personalizadas de otros jugadores.
-                    g.drawImage(EntrenadorRegion2D.fotograma(remoto.genero, SpriteJugador2D.FRENTE, 0),
+                    g.drawImage(EntrenadorRegion2D.fotograma(remoto.genero, remoto.direccion, remoto.fotograma(ahora)),
                             rx, ry - tam / 2, tam, tam * 3 / 2, null);
                     g.setFont(new Font("SansSerif", Font.BOLD, Math.max(11, tam / 5)));
                     FontMetrics m = g.getFontMetrics();

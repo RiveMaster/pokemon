@@ -31,6 +31,46 @@ public final class SalasInternetSmokeTest {
         }
     }
 
+    private static void cortarTransporte(RedLAN red) throws Exception {
+        // Corta solo el transporte. No se pulsa Salir ni se cierra la sesión del juego.
+        var campo = RedLAN.class.getDeclaredField("socket");
+        campo.setAccessible(true);
+        ((Socket)campo.get(red)).close();
+        esperar(() -> red.estadoRed().startsWith("Reconectando"));
+    }
+
+    private static void movimiento() {
+        var inicio = new RedLAN.JugadorRemoto("A","Mapa",3,5,null,0);
+        var paso = new RedLAN.JugadorRemoto("A","Mapa",4,5,inicio,100_000_000L);
+        assert paso.direccion == SpriteJugador2D.DERECHA;
+        assert paso.pantallaX(150_000_000L)==3.5 && paso.fotograma(150_000_000L)==1;
+        assert paso.pantallaX(200_000_000L)==4 && paso.fotograma(200_000_000L)==0;
+        var giro = new RedLAN.JugadorRemoto("A","Mapa",4,4,paso,200_000_000L);
+        assert giro.direccion==SpriteJugador2D.ESPALDA && giro.paso==2;
+        var cambio = new RedLAN.JugadorRemoto("A","Otro",4,3,giro,210_000_000L);
+        assert cambio.pantallaY(210_000_000L)==3 && cambio.paso==0;
+    }
+
+    private static void busquedaConPerdidas() throws Exception {
+        var local=InetAddress.getByName("127.0.0.1");
+        try (var socket=new DatagramSocket(0,local)) {
+            socket.setSoTimeout(2500);
+            var servidor=new Thread(()->{
+                try {
+                    var p=new DatagramPacket(new byte[64],64);
+                    socket.receive(p); // Se pierde la primera pregunta.
+                    socket.receive(p);
+                    byte[] respuesta="JUEGO-LAN-1!Casa".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    socket.send(new DatagramPacket(respuesta,respuesta.length,p.getSocketAddress()));
+                } catch(IOException e) { throw new UncheckedIOException(e); }
+            });
+            servidor.start();
+            var partidas=DescubrimientoLAN.buscar(socket.getLocalPort(),List.of(local));
+            servidor.join();
+            assert partidas.equals(Map.of("127.0.0.1","Casa"));
+        }
+    }
+
     private static void lan() throws Exception {
         InetAddress local = InetAddress.getByName("127.0.0.1");
         int puerto;
@@ -46,10 +86,17 @@ public final class SalasInternetSmokeTest {
                 esperar(() -> host.jugadoresEn("Mapa").get(0).genero == Jugador.Genero.MUJER);
                 amigo.publicarPosicion("Mapa", 5, 6, Jugador.Genero.HOMBRE);
                 esperar(() -> host.jugadoresEn("Mapa").get(0).genero == Jugador.Genero.HOMBRE);
+                esperar(() -> amigo.latenciaMs()>=0);
+                cortarTransporte(amigo);
+                amigo.publicarPosicion("Ruta", 7, 9, Jugador.Genero.MUJER);
+                esperar(() -> host.jugadoresEn("Ruta").stream().anyMatch(j ->
+                        j.x==7 && j.y==9 && j.genero==Jugador.Genero.MUJER));
+                esperar(() -> amigo.latenciaMs()>=0);
+                assert host.jugadoresEn("Mapa").isEmpty();
                 host.enviarChat("Hola");
                 esperar(() -> amigo.consumirChat().contains("Casa: Hola"));
             } finally { amigo.cerrarInterno(); }
-            esperar(() -> host.jugadoresEn("Mapa").isEmpty());
+            esperar(() -> host.jugadoresEn("Ruta").isEmpty());
         } finally { RedLAN.cerrar(); }
     }
 
@@ -62,6 +109,7 @@ public final class SalasInternetSmokeTest {
         RedLAN otra = RedLAN.cliente("A", "localhost", puerto, "");
         String codigo = creador.codigo();
         assert !codigo.equals(otra.codigo());
+        assert creador.invitacion().equals("localhost:"+puerto+"#"+codigo);
         creador.publicarPosicion("Pueblo", 10, 5, Jugador.Genero.MUJER);
         RedLAN invitado = RedLAN.cliente("B", "localhost", puerto, codigo);
         try {
@@ -79,6 +127,15 @@ public final class SalasInternetSmokeTest {
             invitado.publicarPosicion("Pueblo", 2, 8);
             esperar(() -> creador.jugadoresEn("Pueblo").size() == 1);
             assert otra.jugadoresEn("Pueblo").isEmpty() && otra.consumirChat().isEmpty();
+            cortarTransporte(invitado);
+            esperar(() -> creador.jugadoresEn("Pueblo").isEmpty());
+            esperar(() -> invitado.estaConectada() && invitado.latenciaMs()>=0);
+            esperar(() -> creador.jugadoresEn("Pueblo").size()==1);
+            assert invitado.codigo().equals(codigo);
+            assert invitado.invitacion()==null;
+            invitado.enviarChat("Estoy de vuelta");
+            esperar(() -> creador.consumirChat().contains("B: Estoy de vuelta"));
+            assert otra.consumirChat().isEmpty();
             creador.cerrarInterno();
             esperar(() -> !invitado.estaConectada());
             assert otra.estaConectada();
@@ -94,6 +151,8 @@ public final class SalasInternetSmokeTest {
     }
 
     public static void main(String[] args) throws Exception {
+        movimiento();
+        busquedaConPerdidas();
         lan();
         Path dir = Files.createTempDirectory("salas-");
         try {

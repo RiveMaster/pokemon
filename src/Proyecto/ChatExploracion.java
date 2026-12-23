@@ -15,6 +15,7 @@ public final class ChatExploracion extends JPanel {
     private final JComponent focoMapa;
     private final Timer actualizacion;
     private int mensajes;
+    private final JLabel titulo = new JLabel("CHAT DEL MUNDO · T para escribir");
 
     public ChatExploracion(JComponent mapa) {
         focoMapa = mapa;
@@ -24,10 +25,34 @@ public final class ChatExploracion extends JPanel {
                 BorderFactory.createEmptyBorder(5,7,5,7)));
         setBackground(new Color(27,43,68));
         setPreferredSize(new Dimension(295,195));
-        JLabel titulo = new JLabel("CHAT DEL MUNDO · T para escribir");
         titulo.setForeground(Color.WHITE);
         titulo.setFont(new Font("SansSerif",Font.BOLD,12));
-        add(titulo,BorderLayout.NORTH);
+        JPanel cabecera=new JPanel(new BorderLayout());
+        cabecera.setOpaque(false);
+        cabecera.add(titulo,BorderLayout.CENTER);
+        RedLAN sesion=RedLAN.actual();
+        if (sesion!=null) {
+            historial.setText(sesion.historialLocal());
+            historial.setCaretPosition(historial.getDocument().getLength());
+            if (sesion.invitacion()!=null) {
+                JButton copiar=new JButton("Invitar");
+                copiar.setFocusable(false);
+                copiar.setToolTipText("Copiar invitación de la sala");
+                copiar.addActionListener(e -> {
+                    String enlace=sesion.invitacion();
+                    if (enlace==null) return;
+                    try {
+                        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                                new java.awt.datatransfer.StringSelection(enlace),null);
+                        escribir("Sistema: invitación copiada. Compártela en privado.");
+                    } catch (IllegalStateException | SecurityException ex) {
+                        UIJuego.mensaje("Invitación",enlace);
+                    }
+                });
+                cabecera.add(copiar,BorderLayout.EAST);
+            }
+        }
+        add(cabecera,BorderLayout.NORTH);
         historial.setEditable(false);
         historial.setLineWrap(true);
         historial.setWrapStyleWord(true);
@@ -107,6 +132,12 @@ public final class ChatExploracion extends JPanel {
     private void recibir(){
         RedLAN red=RedLAN.actual();
         if(red==null)return;
+        String cabecera="Chat (T) · "+red.estadoRed();
+        if (!cabecera.equals(titulo.getText())) {
+            titulo.setText(cabecera);
+            titulo.setForeground(red.estaConectada() ? new Color(147,243,203) : new Color(255,211,116));
+        }
+        if (!isVisible()) setVisible(true);
         List<String> nuevos=red.consumirChat();
         for(String mensaje:nuevos)escribir(mensaje);
     }
@@ -119,6 +150,8 @@ public final class ChatExploracion extends JPanel {
             mensajes=0;
         }
         historial.setCaretPosition(historial.getDocument().getLength());
+        RedLAN red=RedLAN.actual();
+        if (red!=null) red.recordarChat(historial.getText());
         setVisible(true);
     }
 }

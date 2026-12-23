@@ -119,17 +119,23 @@ public class Aventura {
             } else {
                 String ip = null;
                 if (!online && modo == 1) {
-                    var redes = DescubrimientoLAN.interfacesLocales();
-                    var partidas = DescubrimientoLAN.buscar(puerto, redes.values());
-                    if (!partidas.isEmpty()) {
+                    while (true) {
+                        var redes = DescubrimientoLAN.interfacesLocales();
+                        var partidas = DescubrimientoLAN.buscar(puerto, redes.values());
                         var ips = new java.util.ArrayList<>(partidas.keySet());
                         var opciones = new java.util.ArrayList<String>();
                         for (String dir : ips) opciones.add(partidas.get(dir) + " · " + dir);
-                        opciones.add("Escribir otra IP");
-                        int i = UIJuego.elegir(titulo, "Elige un anfitrión", opciones.toArray(String[]::new));
-                        if (i < 0) return false;
+                        opciones.add("Actualizar lista");
+                        opciones.add("Escribir IP");
+                        opciones.add("Volver");
+                        String aviso = ips.isEmpty() ? "No se detectaron partidas. Comprueba la red o prueba con la IP."
+                                : "Elige un anfitrión";
+                        int i = UIJuego.elegir(titulo, aviso, opciones.toArray(String[]::new));
+                        if (i < 0 || i == ips.size()+2) return false;
+                        if (i == ips.size()) continue;
                         if (i < ips.size()) ip = ips.get(i);
-                    } else UIJuego.mensaje(titulo, "No se detectaron partidas. Prueba con la IP del anfitrión.");
+                        break;
+                    }
                 }
                 if (ip == null) ip = UIJuego.pedirTexto(titulo, "IP o nombre del anfitrión:", "");
                 if (ip == null || ip.isBlank()) return false;

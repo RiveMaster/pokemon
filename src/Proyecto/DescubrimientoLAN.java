@@ -35,13 +35,19 @@ final class DescubrimientoLAN implements AutoCloseable {
         Map<String,String> partidas = new LinkedHashMap<>();
         try (DatagramSocket s = new DatagramSocket()) {
             s.setBroadcast(true);
-            for (InetAddress destino : destinos) {
-                try { enviar(s, PREGUNTA, new InetSocketAddress(destino, puerto)); }
-                catch (IOException omitida) { /* Otra interfaz puede funcionar. */ }
-            }
-            long fin = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1200);
-            s.setSoTimeout(150);
-            while (System.nanoTime() < fin && partidas.size() < 12) {
+            Set<InetAddress> redes = new LinkedHashSet<>(destinos);
+            if (redes.isEmpty()) return partidas;
+            long inicio = System.nanoTime();
+            s.setSoTimeout(100);
+            int ronda = 0;
+            while (System.nanoTime()-inicio < TimeUnit.MILLISECONDS.toNanos(1200) && partidas.size() < 12) {
+                if (ronda < 3 && System.nanoTime()-inicio >= TimeUnit.MILLISECONDS.toNanos(400L*ronda)) {
+                    for (InetAddress destino : redes) {
+                        try { enviar(s, PREGUNTA, new InetSocketAddress(destino, puerto)); }
+                        catch (IOException omitida) { /* Otra interfaz puede funcionar. */ }
+                    }
+                    ronda++;
+                }
                 try {
                     DatagramPacket p = recibir(s);
                     String respuesta = texto(p);

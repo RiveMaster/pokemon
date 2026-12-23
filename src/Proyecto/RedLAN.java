@@ -35,9 +35,42 @@ public final class RedLAN {
         public final String ubicacion;
         public final int x, y;
         public volatile Jugador.Genero genero = Jugador.Genero.HOMBRE;
+        final int direccion, paso;
+        private final long inicio, duracion;
+        private final double origenX, origenY;
+
         JugadorRemoto(String nombre, String ubicacion, int x, int y) {
-            this.nombre = nombre; this.ubicacion = ubicacion; this.x = x; this.y = y;
+            this(nombre, ubicacion, x, y, null, System.nanoTime());
         }
+
+        JugadorRemoto(String nombre, String ubicacion, int x, int y, JugadorRemoto anterior, long ahora) {
+            this.nombre = nombre; this.ubicacion = ubicacion; this.x = x; this.y = y;
+            inicio = ahora;
+            if (anterior != null) genero = anterior.genero;
+            boolean cerca = anterior != null && ubicacion.equals(anterior.ubicacion)
+                    && Math.abs((long)x-anterior.x)+Math.abs((long)y-anterior.y)==1;
+            if (cerca) {
+                direccion = x<anterior.x ? SpriteJugador2D.IZQUIERDA : x>anterior.x ? SpriteJugador2D.DERECHA
+                        : y<anterior.y ? SpriteJugador2D.ESPALDA : SpriteJugador2D.FRENTE;
+                paso = anterior.paso==1 ? 2 : 1;
+                duracion = Math.max(50_000_000L, Math.min(125_000_000L, ahora-anterior.inicio));
+                origenX = anterior.pantallaX(ahora);
+                origenY = anterior.pantallaY(ahora);
+            } else {
+                direccion = SpriteJugador2D.FRENTE;
+                paso = 0;
+                duracion = 0;
+                origenX = x;
+                origenY = y;
+            }
+        }
+
+        private double avance(long ahora) {
+            return duracion==0 ? 1 : Math.max(0, Math.min(1, (ahora-inicio)/(double)duracion));
+        }
+        double pantallaX(long ahora) { return origenX+(x-origenX)*avance(ahora); }
+        double pantallaY(long ahora) { return origenY+(y-origenY)*avance(ahora); }
+        int fotograma(long ahora) { return avance(ahora)<1 ? paso : 0; }
     }
 
     private final boolean anfitrion;
@@ -48,8 +81,25 @@ public final class RedLAN {
     private volatile boolean activa = true;
     private ServerSocket servidor;
     private UPnPPortMapper.Mapping mapeoPuerto;
-    private Socket socket;
-    private Canal salidaCliente;
+    private volatile Socket socket;
+    private volatile Canal salidaCliente;
+    private String destino, salaOriginal;
+    private String historialLocal = "";
+
+    // El historial solo vive en esta sesión, aunque se reconstruya la ventana del mapa.
+    String historialLocal() { return historialLocal; }
+    void recordarChat(String texto) {
+        historialLocal = texto.substring(Math.max(0, texto.length()-5000));
+    }
+
+    String invitacion() {
+        return "".equals(salaOriginal) && estaConectada() ? destino+":"+puertoDestino+"#"+codigo : null;
+    }
+
+    private int puertoDestino;
+    private volatile int intento;
+    private volatile long pingDesde, latencia = -1;
+    private static final int[] ESPERAS = {1, 2, 4, 8, 15, 20};
     private Thread hiloAceptacion, hiloLectura, latido;
     private DescubrimientoLAN anuncio;
     private final Map<Socket, Canal> clientes = new ConcurrentHashMap<>();
@@ -187,23 +237,34 @@ public final class RedLAN {
     static RedLAN cliente(String nombre, String host, int puerto, String sala) throws IOException {
         RedLAN red = new RedLAN(false, nombre);
         validarNombre(red.nombreLocal);
+        red.destino = host.trim();
+        red.puertoDestino = puerto;
+        red.salaOriginal = sala;
+        red.iniciarLecturaCliente(red.abrirConexion());
+        return red;
+    }
+
+    private BufferedReader abrirConexion() throws IOException {
+        String host = destino, sala = salaOriginal;
+        int puerto = puertoDestino;
         Socket tcp = new Socket();
-        red.socket = tcp;
+        socket = tcp;
         try {
+            if (!activa) throw new IOException("Sesión finalizada");
             tcp.connect(new java.net.InetSocketAddress(host.trim(), puerto), 8000);
             tcp.setTcpNoDelay(true);
             tcp.setSoTimeout(8000);
             if (sala != null) {
                 var factory = (javax.net.ssl.SSLSocketFactory)javax.net.ssl.SSLSocketFactory.getDefault();
                 var tls = (javax.net.ssl.SSLSocket)factory.createSocket(tcp, host, puerto, true);
-                red.socket = tls;
+                socket = tls;
                 var parametros = tls.getSSLParameters();
                 parametros.setEndpointIdentificationAlgorithm("HTTPS");
                 tls.setSSLParameters(parametros);
                 tls.startHandshake();
             }
-            BufferedReader in = entrada(red.socket);
-            BufferedWriter out = salida(red.socket);
+            BufferedReader in = entrada(socket);
+            BufferedWriter out = salida(socket);
             if (sala != null) {
                 if (!sala.isEmpty() && !sala.matches("[A-Za-z0-9_-]{22}"))
                     throw new IOException("Código de sala incorrecto.");
@@ -211,21 +272,30 @@ public final class RedLAN {
                 String respuesta = leer(in);
                 if (respuesta == null || !respuesta.matches("ROOM[|][A-Za-z0-9_-]{22}"))
                     throw new IOException("Sala inexistente, cerrada o servidor ocupado.");
-                red.codigo = respuesta.substring(5);
+                if (!sala.isEmpty() && !respuesta.equals("ROOM|" + sala))
+                    throw new IOException("El servidor respondió con otra sala.");
+                codigo = respuesta.substring(5);
             }
-            escribir(out, "JOIN|" + codificar(red.nombreLocal));
+            escribir(out, "JOIN|" + codificar(nombreLocal));
             String bienvenida = leer(in);
             if ("ERROR|NAME".equals(bienvenida)) throw new IOException("Ese nombre ya está en uso.");
             if (bienvenida == null || !bienvenida.startsWith("WELCOME|"))
                 throw new IOException("El servidor no ha aceptado la conexión.");
             boolean latido = bienvenida.endsWith("|2");
-            red.socket.setSoTimeout(latido ? 45000 : 0);
-            red.salidaCliente = new Canal(red.socket);
-            if (latido) red.iniciarLatido();
-            red.iniciarLecturaCliente(in);
-            return red;
+            socket.setSoTimeout(latido ? 45000 : 0);
+            synchronized (this) {
+                if (!activa) throw new IOException("Sesión finalizada");
+                salidaCliente = new Canal(socket);
+                if (latido) iniciarLatido();
+                if (!ubicacionLocal.isEmpty()) {
+                    Jugador.Genero elegido = avatarLocal;
+                    avatarLocal = Jugador.Genero.HOMBRE;
+                    publicarPosicion(ubicacionLocal, xLocal, yLocal, elegido);
+                }
+            }
+            return in;
         } catch (IOException | RuntimeException e) {
-            red.cerrarInterno();
+            cerrarSocket(socket);
             throw e;
         }
     }
@@ -234,8 +304,11 @@ public final class RedLAN {
         latido = new Thread(() -> {
             try {
                 while (activa) {
-                    enviarCliente("PING");
-                    Thread.sleep(15000);
+                    if (pingDesde == 0) {
+                        pingDesde = System.nanoTime();
+                        enviarCliente("PING");
+                    }
+                    Thread.sleep(5000);
                 }
             } catch (InterruptedException fin) { Thread.currentThread().interrupt(); }
         }, "Juego-latido");
@@ -264,7 +337,16 @@ public final class RedLAN {
     public boolean esAnfitrion() { return anfitrion; }
     public String getNombreLocal() { return nombreLocal; }
     public boolean estaConectada() { return activa && (anfitrion ? servidor != null && !servidor.isClosed()
-            : socket != null && socket.isConnected() && !socket.isClosed()); }
+            : salidaCliente != null && !socket.isClosed()); }
+
+    long latenciaMs() { return latencia; }
+
+    String estadoRed() {
+        if (anfitrion) return "Anfitrión · " + clientes.size() + " invitados";
+        if (!estaConectada()) return intento > 0
+                ? "Reconectando " + intento + "/" + ESPERAS.length : "Sin conexión";
+        return (codigo == null ? "Directa" : "Online") + (latencia < 0 ? "" : " · " + latencia + " ms");
+    }
 
     public static synchronized void cerrar() {
         RedLAN anterior = instancia;
@@ -274,10 +356,12 @@ public final class RedLAN {
 
     synchronized void cerrarInterno() {
         activa = false;
+        if (hiloLectura != null) hiloLectura.interrupt();
         if (mapeoPuerto != null) { mapeoPuerto.cerrar(); mapeoPuerto = null; }
         if (latido != null) latido.interrupt();
         if (anuncio != null) anuncio.close();
-        if (salidaCliente != null) salidaCliente.cerrar();
+        Canal canal = salidaCliente;
+        if (canal != null) canal.cerrar();
         try { if (socket != null) socket.close(); } catch (IOException ignored) { }
         try { if (servidor != null) servidor.close(); } catch (IOException ignored) { }
         conexiones.forEach(RedLAN::cerrarSocket);
@@ -392,29 +476,73 @@ public final class RedLAN {
         }
     }
 
-    private void iniciarLecturaCliente(BufferedReader in) {
+    private void iniciarLecturaCliente(BufferedReader inicial) {
         hiloLectura = new Thread(() -> {
-            try {
-                String linea;
-                while (activa && (linea = leer(in)) != null) procesarCliente(linea);
-            } catch (IOException fin) {
-                // El final del flujo y los errores de red comparten la misma limpieza.
-            } finally {
-                if (activa) {
-                    eventos.offer("DISCONNECT|Anfitrión");
-                    chat.offer("Sistema: conexión perdida. Puedes seguir jugando sin conexión.");
+            BufferedReader in = inicial;
+            while (activa && in != null) {
+                try {
+                    String linea;
+                    while (activa && (linea = leer(in)) != null) procesarCliente(linea);
+                } catch (IOException fin) {
+                    // EOF y los errores de transporte siguen el mismo flujo.
+                } finally {
+                    if (latido != null) latido.interrupt();
+                    Canal anterior = salidaCliente;
+                    salidaCliente = null;
+                    if (anterior != null) anterior.cerrar();
+                    jugadores.clear();
+                    latencia = -1;
+                    pingDesde = 0;
                 }
-                activa = false;
-                if (latido != null) latido.interrupt();
-                jugadores.clear();
-                salidaCliente.cerrar();
+                if (!activa) break;
+                eventos.offer("DISCONNECT|Anfitrión");
+                in = recuperar();
             }
+            activa = false;
         }, "Pokemon-LAN-lector");
         hiloLectura.setDaemon(true);
         hiloLectura.start();
     }
 
+    private BufferedReader recuperar() {
+        // CREATE es de un solo uso. Repetirlo abriría otra sala con otro código.
+        if ("".equals(salaOriginal)) {
+            chat.offer("Sistema: sala cerrada. Crea otra para volver a invitar a tus amigos.");
+            return null;
+        }
+        chat.offer("Sistema: conexión perdida. Intentando volver a la partida…");
+        try {
+            for (int i=0; activa && i<ESPERAS.length; i++) {
+                intento = i+1;
+                try {
+                    Thread.sleep(ESPERAS[i]*1000L);
+                    if (!activa) return null;
+                    BufferedReader in = abrirConexion();
+                    chat.offer("Sistema: conexión recuperada.");
+                    return in;
+                } catch (InterruptedException fin) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                } catch (javax.net.ssl.SSLHandshakeException error) {
+                    break;
+                } catch (IOException temporal) {
+                    // El anfitrión puede tardar en liberar el nombre de la sesión anterior.
+                }
+            }
+            if (activa) chat.offer("Sistema: no se pudo volver a la partida. Puedes seguir sin conexión.");
+            return null;
+        } finally {
+            intento = 0;
+        }
+    }
+
     private void procesarCliente(String linea) {
+        if ("PONG".equals(linea)) {
+            long inicio = pingDesde;
+            if (inicio != 0) latencia = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-inicio);
+            pingDesde = 0;
+            return;
+        }
         String[] p = linea.split("\\|", -1);
         try {
             if (p.length == 5 && "STATE".equals(p[0])) {
@@ -435,10 +563,7 @@ public final class RedLAN {
     }
 
     private void actualizarPosicion(String nombre, String loc, int x, int y) {
-        JugadorRemoto nuevo = new JugadorRemoto(nombre, loc, x, y);
-        JugadorRemoto anterior = jugadores.get(nombre);
-        if (anterior != null) nuevo.genero = anterior.genero;
-        jugadores.put(nombre, nuevo);
+        jugadores.put(nombre, new JugadorRemoto(nombre, loc, x, y, jugadores.get(nombre), System.nanoTime()));
     }
 
     // Mensaje opcional separado para conservar el formato de POS y STATE de clientes antiguos.
@@ -454,7 +579,7 @@ public final class RedLAN {
         publicarPosicion(ubicacion, x, y, avatarLocal);
     }
 
-    public void publicarPosicion(String ubicacion, int x, int y, Jugador.Genero genero) {
+    public synchronized void publicarPosicion(String ubicacion, int x, int y, Jugador.Genero genero) {
         ubicacionLocal = ubicacion == null ? "" : ubicacion;
         xLocal = x; yLocal = y;
         String linea = "POS|" + codificar(nombreLocal) + "|" + codificar(ubicacionLocal) + "|" + x + "|" + y;
@@ -534,7 +659,8 @@ public final class RedLAN {
     }
 
     private void enviarCliente(String linea) {
-        if (activa && salidaCliente != null) salidaCliente.enviar(linea);
+        Canal actual = salidaCliente;
+        if (activa && actual != null) actual.enviar(linea);
     }
 
     private void difundir(String linea, Socket excluir) {
