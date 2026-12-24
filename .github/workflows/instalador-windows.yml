@@ -1,0 +1,40 @@
+name: Instalador Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "src/**"
+      - "Tiles/**"
+      - "data/studio/**"
+      - "instalador/**"
+      - ".github/workflows/instalador-windows.yml"
+permissions:
+  contents: read
+jobs:
+  instalador:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: x64
+      - name: Crear instalador con Java incluido
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { throw "No se pudo instalar Inno Setup" }
+          }
+          ./instalador/Crear.ps1
+      - name: Probar las tres instalaciones
+        shell: pwsh
+        run: ./instalador/Probar.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Instalador-Windows-x64
+          path: build/dist/Instalar-Pokemon.exe
+          if-no-files-found: error

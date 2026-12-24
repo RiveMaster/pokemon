@@ -16,24 +16,44 @@ public final class ServidorSalas implements AutoCloseable {
     private final ThreadPoolExecutor tareas = new ThreadPoolExecutor(0, 128, 30,
             TimeUnit.SECONDS, new SynchronousQueue<>());
 
-    ServidorSalas(SSLServerSocket escucha) { this.escucha = escucha; }
+    private final int limite;
+
+    ServidorSalas(SSLServerSocket escucha) { this(escucha,16); }
+    private ServidorSalas(SSLServerSocket escucha,int limite) {
+        this.escucha = escucha;
+        this.limite = limite;
+    }
+    int cantidadSalas() { return salas.size(); }
+    int puertoLocal() { return escucha.getLocalPort(); }
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 || System.getenv("SALA_PASSWORD") == null)
             throw new IllegalArgumentException("Indica certificado.p12 y puerto. Define SALA_PASSWORD.");
         char[] clave = System.getenv("SALA_PASSWORD").toCharArray();
-        KeyStore llaves = KeyStore.getInstance("PKCS12");
-        try (InputStream archivo = new FileInputStream(args[0])) { llaves.load(archivo, clave); }
-        KeyManagerFactory gestores = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        gestores.init(llaves, clave);
-        Arrays.fill(clave, '\0');
-        SSLContext contexto = SSLContext.getInstance("TLS");
-        contexto.init(gestores.getKeyManagers(), null, null);
-        var socket = (SSLServerSocket)contexto.getServerSocketFactory()
-                .createServerSocket(Integer.parseInt(args[1]));
-        try (ServidorSalas servidor = new ServidorSalas(socket)) {
-            System.out.println("Servidor de salas TLS en TCP " + socket.getLocalPort());
+        try (ServidorSalas servidor = abrir(new File(args[0]), clave, Integer.parseInt(args[1]), 16)) {
+            System.out.println("Servidor de salas TLS en TCP " + servidor.puertoLocal());
             servidor.servir();
+        }
+    }
+
+    static ServidorSalas abrir(File archivo, char[] clave, int puerto, int limite)
+            throws GeneralSecurityException, IOException {
+        try {
+            if (limite<2 || limite>16) throw new IllegalArgumentException("Usa de 2 a 16 jugadores.");
+            KeyStore llaves = KeyStore.getInstance("PKCS12");
+            try (InputStream entrada = new FileInputStream(archivo)) { llaves.load(entrada, clave); }
+            boolean privada = false;
+            for (String alias : Collections.list(llaves.aliases()))
+                if (llaves.entryInstanceOf(alias, KeyStore.PrivateKeyEntry.class)) privada = true;
+            if (!privada) throw new KeyStoreException("El archivo necesita una clave privada.");
+            KeyManagerFactory gestores = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            gestores.init(llaves, clave);
+            SSLContext contexto = SSLContext.getInstance("TLS");
+            contexto.init(gestores.getKeyManagers(), null, null);
+            return new ServidorSalas((SSLServerSocket)contexto.getServerSocketFactory()
+                    .createServerSocket(puerto), limite);
+        } finally {
+            Arrays.fill(clave, (char)0);
         }
     }
 
@@ -66,7 +86,7 @@ public final class ServidorSalas implements AutoCloseable {
                 do {
                     azar.nextBytes(bytes);
                     codigo = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-                    sala = RedLAN.sala(codigo);
+                    sala = RedLAN.sala(codigo, limite);
                 } while (salas.putIfAbsent(codigo, sala) != null);
                 propia = codigo;
             } else if (peticion.matches("ENTER[|][A-Za-z0-9_-]{22}")) {

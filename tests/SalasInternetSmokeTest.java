@@ -75,7 +75,7 @@ public final class SalasInternetSmokeTest {
         InetAddress local = InetAddress.getByName("127.0.0.1");
         int puerto;
         try (ServerSocket temporal = new ServerSocket(0, 1, local)) { puerto = temporal.getLocalPort(); }
-        RedLAN host = RedLAN.alojar("Casa", puerto, "127.0.0.1");
+        RedLAN host = RedLAN.alojar("Casa", puerto, "127.0.0.1", 2);
         try {
             host.anunciar();
             assert "Casa".equals(DescubrimientoLAN.buscar(puerto,List.of(local)).get("127.0.0.1"));
@@ -87,6 +87,7 @@ public final class SalasInternetSmokeTest {
                 amigo.publicarPosicion("Mapa", 5, 6, Jugador.Genero.HOMBRE);
                 esperar(() -> host.jugadoresEn("Mapa").get(0).genero == Jugador.Genero.HOMBRE);
                 esperar(() -> amigo.latenciaMs()>=0);
+                assert host.invitados()==1;
                 cortarTransporte(amigo);
                 amigo.publicarPosicion("Ruta", 7, 9, Jugador.Genero.MUJER);
                 esperar(() -> host.jugadoresEn("Ruta").stream().anyMatch(j ->
@@ -157,14 +158,14 @@ public final class SalasInternetSmokeTest {
         Path dir = Files.createTempDirectory("salas-");
         try {
             certificado(dir);
-            var socket = (SSLServerSocket)SSLServerSocketFactory.getDefault()
-                    .createServerSocket(0, 8, InetAddress.getByName("localhost"));
-            try (ServidorSalas servidor = new ServidorSalas(socket)) {
+            char[] clave = "localtest".toCharArray();
+            try (ServidorSalas servidor = ServidorSalas.abrir(dir.resolve("prueba.p12").toFile(), clave, 0, 3)) {
+                assert Arrays.equals(clave,new char[clave.length]);
                 Thread hilo = new Thread(() -> {
                     try { servidor.servir(); } catch (IOException e) { throw new UncheckedIOException(e); }
                 });
                 hilo.start();
-                salas(socket.getLocalPort());
+                salas(servidor.puertoLocal());
             }
         } finally {
             Files.deleteIfExists(dir.resolve("prueba.p12"));

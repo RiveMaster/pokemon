@@ -109,6 +109,10 @@ public final class RedLAN {
     private final ArrayBlockingQueue<String> eventos = new ArrayBlockingQueue<>(128);
     private final ArrayBlockingQueue<String> chat = new ArrayBlockingQueue<>(128);
     private String codigo;
+    private int limite = 16;
+
+    int invitados() { return clientes.size(); }
+    int puertoLocal() { return servidor.getLocalPort(); }
 
     // Un jugador lento no debe bloquear el movimiento en Swing ni a los demás clientes.
     private static final class Canal {
@@ -180,9 +184,11 @@ public final class RedLAN {
         this.nombreLocal = nombreLocal == null || nombreLocal.isBlank() ? "Entrenador" : nombreLocal.trim();
     }
 
-    static RedLAN sala(String codigo) {
+    static RedLAN sala(String codigo, int limite) {
+        if (limite<1 || limite>16) throw new IllegalArgumentException("Límite de sala inválido");
         RedLAN red = new RedLAN(true, "Servidor");
         red.codigo = codigo;
+        red.limite = limite;
         return red;
     }
     String codigo() { return codigo; }
@@ -197,6 +203,11 @@ public final class RedLAN {
 
     /** Para VPN, escuchar solo la IP local de Tailscale, no todas las interfaces. */
     public static synchronized RedLAN alojar(String nombre, int puerto, String interfaz) throws IOException {
+        return alojar(nombre, puerto, interfaz, 16);
+    }
+
+    static synchronized RedLAN alojar(String nombre, int puerto, String interfaz, int limite) throws IOException {
+        if (limite<1 || limite>16) throw new IllegalArgumentException("Límite de invitados inválido");
         InetAddress direccion = InetAddress.getByName(interfaz);
         if (!direccion.isAnyLocalAddress() && !java.util.Collections.list(
                 java.net.NetworkInterface.getNetworkInterfaces()).stream()
@@ -209,6 +220,7 @@ public final class RedLAN {
         cerrar();
         RedLAN red = new RedLAN(true, nombre);
         validarNombre(red.nombreLocal);
+        red.limite = limite;
         red.nombres.add(red.nombreLocal);
         red.servidor = new ServerSocket(puerto, 16, direccion);
         instancia = red;
@@ -394,7 +406,7 @@ public final class RedLAN {
     }
 
     private synchronized boolean registrar(Socket s) {
-        return activa && conexiones.size() < 16 && conexiones.add(s);
+        return activa && conexiones.size() < limite && conexiones.add(s);
     }
 
     void atenderSala(Socket s, BufferedReader in) throws IOException {

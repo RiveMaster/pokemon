@@ -2,6 +2,18 @@
 
 Usad la misma versión del juego y nombres de entrenador distintos. Al entrar en el mapa, pulsad **T** para chatear y **Enter** para enviar. Para veros, coincidid en la misma zona y generación.
 
+## Instalador de Windows x64
+
+Abre [Instalador Windows](https://github.com/RiveMaster/pokemon/actions/workflows/instalador-windows.yml), selecciona la última ejecución correcta y descarga **Instalador-Windows-x64** en la sección de artefactos. GitHub pide iniciar sesión para descargar el ZIP. Extrae y ejecuta **Instalar-Pokemon.exe**. Elige **Solo el juego**, **Solo el servidor dedicado** o **Juego y servidor dedicado**. Los tres incluyen su propia copia de Java.
+
+En el equipo que alojará la partida abre **Servidor dedicado** desde Inicio. El panel no arranca ningún servidor hasta que pulses **Iniciar servidor**. Déjalo abierto mientras jugáis. Puedes minimizarlo. Si eliges **Detener servidor** o cierras el panel, se desconectan los jugadores.
+
+- **Red local (LAN)**. Elige un nombre distinto de los jugadores y pulsa **Iniciar servidor**. Los demás entran con **Multijugador LAN → Buscar partidas**. Si también juegas en ese equipo, entra por **Escribir IP** con `127.0.0.1`. No crees un segundo anfitrión.
+- **Salas online (TLS)**. Elige un archivo PKCS12 con certificado y clave privada para el dominio, escribe la contraseña y pulsa **Iniciar servidor**. Sigue los pasos de la sección de Internet desde el juego. La contraseña no se guarda. Hace falta que el dominio y el puerto sean accesibles desde fuera de tu red.
+- **Configuración**. En la carpeta de instalación, `Configuracion.ini` define el nombre LAN, el puerto online y el límite de 2 a 16 jugadores por partida. Los cambios se leen al abrir el panel. El instalador conserva ese archivo y los datos de Studio ya existentes.
+
+Para generar el instalador en Windows x64 con JDK 17 e Inno Setup 6 actualizado, ejecuta `./instalador/Crear.ps1` desde PowerShell en la raíz del proyecto. El archivo queda en `build/dist/Instalar-Pokemon.exe`. Las herramientas de compilación solo se necesitan en el equipo que prepara el instalador.
+
 ## Durante la partida
 
 La cabecera del chat muestra el estado de conexión. Los clientes ven el tiempo de ida y vuelta en milisegundos cuando el servidor responde al sondeo. El anfitrión LAN ve el número de invitados. El historial reciente se conserva en memoria al cambiar de mapa o volver de un combate.
