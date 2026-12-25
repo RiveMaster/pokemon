@@ -195,7 +195,7 @@ public final class ExploradorMapa {
         }
         controles.add(cruceta, BorderLayout.CENTER);
         {
-            JPanel zoomControles = new JPanel(new GridLayout(3,1,3,3));
+            JPanel zoomControles = new JPanel(new GridLayout(4,1,3,3));
             JButton ampliar = new JButton("Zoom +");
             JButton reducir = new JButton("Zoom −");
             JButton compacto = new JButton("Vista amplia");
@@ -217,6 +217,7 @@ public final class ExploradorMapa {
             zoomControles.add(ampliar);
             zoomControles.add(reducir);
             zoomControles.add(compacto);
+            zoomControles.add(Musica.boton());
             controles.add(zoomControles,BorderLayout.WEST);
         }
         ChatExploracion chat = new ChatExploracion(lienzo);

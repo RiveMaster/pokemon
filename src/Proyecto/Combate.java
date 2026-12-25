@@ -16,6 +16,12 @@ public class Combate {
     * del gobierno, y contra los npcs
     * */
     public static void combateInicial(Jugador jugador, Rival rival, Scanner sc) {
+        try (var musica = new Musica.Combate()) {
+            combateInicialInterno(jugador, rival, sc);
+        }
+    }
+
+    private static void combateInicialInterno(Jugador jugador, Rival rival, Scanner sc) {
 
         System.out.println("\n=== ¡COMIENZA EL COMBATE! ===\n");
 
@@ -136,6 +142,12 @@ public class Combate {
 
     // Combate contra un rival u otro jugador
     public static void combateRival(Jugador Jugar, Rival tontito,PokemonLuchador jugador, PokemonLuchador rival, Scanner sc) {
+        try (var musica = new Musica.Combate()) {
+            combateRivalInterno(Jugar, tontito, jugador, rival, sc);
+        }
+    }
+
+    private static void combateRivalInterno(Jugador Jugar, Rival tontito,PokemonLuchador jugador, PokemonLuchador rival, Scanner sc) {
         System.out.println("\n=== ¡COMIENZA EL COMBATE CONTRA " + rival.getNombre() + "! ===");
 
         MegaEvoluciones.iniciarCombate();
@@ -194,6 +206,12 @@ public class Combate {
     }
 
     public static void combatepodemita(Jugador jugadorCompleto, PokemonLuchador pokemonJugador, PokemonLuchador pokemonpodemita, Gobierno gobierno, Scanner sc){
+        try (var musica = new Musica.Combate()) {
+            combatepodemitaInterno(jugadorCompleto, pokemonJugador, pokemonpodemita, gobierno, sc);
+        }
+    }
+
+    private static void combatepodemitaInterno(Jugador jugadorCompleto, PokemonLuchador pokemonJugador, PokemonLuchador pokemonpodemita, Gobierno gobierno, Scanner sc) {
         System.out.println("\n=== ¡Un Podemita ha aparecido y quiere pelear contra tí! ===");
         System.out.println("Podemita: ¡Ganare por Pedro Sanchez, viva la izquierda!");
         MegaEvoluciones.iniciarCombate();
@@ -307,6 +325,12 @@ public class Combate {
 
     // Combate contra Pokémon salvaje
     public static void combateSalvaje(Jugador jugadorCompleto, PokemonLuchador pokemonJugador, PokemonLuchador salvaje, Scanner sc) {
+        try (var musica = new Musica.Combate()) {
+            combateSalvajeInterno(jugadorCompleto, pokemonJugador, salvaje, sc);
+        }
+    }
+
+    private static void combateSalvajeInterno(Jugador jugadorCompleto, PokemonLuchador pokemonJugador, PokemonLuchador salvaje, Scanner sc) {
         System.out.println("\n=== ¡Un Pokémon salvaje aparece! ===");
 
         MegaEvoluciones.iniciarCombate();

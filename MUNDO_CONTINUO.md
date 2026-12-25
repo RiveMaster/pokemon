@@ -8,6 +8,10 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Música
+
+**Ruta** acompaña la exploración y **Duelo** suena durante los combates. Las dos pistas son instrumentales originales y funcionan sin conexión. Usa el botón **Música** del mapa para ajustar el volumen. **F8** silencia o reactiva la música también durante los combates.
+
 ## Entrenadores de ruta
 
 En las 11 rutas hay entrenadores que vigilan hasta **seis casillas en línea recta**. Si cruzas por delante, incluso corriendo, verás un **!** y se acercarán a pie para retarte. Los árboles, las paredes y el agua interrumpen su visión. Puedes pasar por detrás sin llamar su atención.

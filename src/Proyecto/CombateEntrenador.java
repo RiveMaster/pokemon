@@ -11,6 +11,12 @@ public class CombateEntrenador {
 
     /** Devuelve true si el jugador derrota a todo el equipo rival. */
     public static boolean combatir(Scanner sc, Jugador jugador, String entrenador, List<PokemonLuchador> rivales) {
+        try (var musica = new Musica.Combate()) {
+            return combatirInterno(sc, jugador, entrenador, rivales);
+        }
+    }
+
+    private static boolean combatirInterno(Scanner sc, Jugador jugador, String entrenador, List<PokemonLuchador> rivales) {
         if (rivales.isEmpty()) {
             System.out.println(entrenador + " no tiene Pokémon disponibles, ¡victoria por incomparecencia!");
             return true;

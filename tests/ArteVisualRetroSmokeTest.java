@@ -7,7 +7,23 @@ import java.awt.image.BufferedImage;
 public final class ArteVisualRetroSmokeTest {
     private ArteVisualRetroSmokeTest() {}
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        for (String tema : new String[]{"Ruta","Duelo"}) {
+            short[] pista=Musica.cargar(tema);
+            assert pista.length>=24000*30;
+            int pico=0;
+            for(short valor:pista) pico=Math.max(pico,Math.abs((int)valor));
+            assert pico>1000 && pico<32767;
+        }
+        var mezcla=new Musica.Mezcla(new short[]{1000,1000},new short[]{-1000});
+        byte[] audio=new byte[30000];
+        mezcla.llenar(audio,false,1);
+        assert audio[29999]>0;
+        mezcla.llenar(audio,true,1);
+        assert audio[29999]<0;
+        mezcla.llenar(audio,false,0);
+        assert audio[29998]==0 && audio[29999]==0;
+
         for(int dex=1;dex<=1025;dex++){
             var frente=SpriteCollabUI.AtlasReserva.vista(dex,false);
             var espalda=SpriteCollabUI.AtlasReserva.vista(dex,true);
