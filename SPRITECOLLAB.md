@@ -30,8 +30,9 @@ o con permiso de uso** en la carpeta Tiles/Pokemon/.
 
 0001 es el identificador de especie de cuatro dígitos. El juego prefiere estos
 PNG a los recursos comunitarios, y les aplica las transiciones de combate.
-Si faltan, utiliza las animaciones de SpriteCollab o un marcador mientras se
-cargan. Un conjunto local frontal + trasero no necesita conexión.
+Si faltan, el juego busca animaciones locales y retratos. Como última opción usa las criaturas originales de reserva de `Tiles/Pokemon/Reserva.png`. La hoja contiene 1.025 pares de vistas frontales y traseras. Son diseños alternativos. El instalador los incluye con el juego. El código también puede generar una ilustración si falta la hoja o se necesita una variante de color.
+
+La escala se calcula sobre los píxeles visibles. Cada fila animada usa un encuadre común para evitar saltos. Los tamaños relativos son aproximados y se ajustan según la evolución, la especie y el estado Gigamax.
 
 ## Entrenador caminando
 
@@ -54,12 +55,11 @@ solo se anima el desplazamiento visual.
 
 Se mantiene la integración de [SpriteCollab](https://github.com/PMDCollab/SpriteCollab)
 como fuente comunitaria de hojas Idle, Attack, Hurt y Faint, más AnimData.xml.
-Las imágenes se descargan bajo demanda y se guardan en
-~/.pokemon/spritecollab/. Los créditos específicos se muestran al pasar el ratón
-cuando están disponibles.
+Para usar hojas locales, coloca `AnimData.xml`, `Idle-Anim.png` y, si los tienes, `Attack-Anim.png`, `Hurt-Anim.png`, `Faint-Anim.png`, `Normal.png` y `credits.txt` en `Tiles/Pokemon/0001/`. El juego también lee la caché antigua de `~/.pokemon/spritecollab/0001/` sin descargar archivos. Si hay créditos aparecen al pasar el ratón.
 
 Los recursos de SpriteCollab requieren la atribución y las licencias de sus
 autores (incluidas condiciones CC BY-NC 4.0 según corresponda).
 **No se han incluido sprites extraídos de videojuegos comerciales Pokémon.**
 Comprueba los permisos de cualquier imagen que añadas a Tiles/Pokemon/ antes
 de distribuir el proyecto.
+

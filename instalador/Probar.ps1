@@ -9,7 +9,7 @@ foreach ($tipo in 'servidor','juego','ambos') {
         foreach ($archivo in 'Servidor.exe','app/Servidor.cfg','Configuracion.ini') {
             if ((Test-Path "$dir/$archivo") -ne ($tipo -ne 'juego')) { throw "$tipo - $archivo" }
         }
-        foreach ($archivo in 'Pokemon.exe','app/Pokemon.cfg','Tiles','data/studio/pokemon.json') {
+        foreach ($archivo in 'Pokemon.exe','app/Pokemon.cfg','Tiles','Tiles/Pokemon/Reserva.png','data/studio/pokemon.json') {
             if ((Test-Path "$dir/$archivo") -ne ($tipo -ne 'servidor')) { throw "$tipo - $archivo" }
         }
         if (!(Test-Path "$dir/runtime/bin/server/jvm.dll")) { throw 'Falta el runtime' }

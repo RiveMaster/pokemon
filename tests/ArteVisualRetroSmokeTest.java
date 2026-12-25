@@ -8,6 +8,24 @@ public final class ArteVisualRetroSmokeTest {
     private ArteVisualRetroSmokeTest() {}
 
     public static void main(String[] args) {
+        for(int dex=1;dex<=1025;dex++){
+            var frente=SpriteCollabUI.AtlasReserva.vista(dex,false);
+            var espalda=SpriteCollabUI.AtlasReserva.vista(dex,true);
+            assert frente!=null && espalda!=null && !mismosPixeles(frente,espalda);
+            assert SpriteCollabUI.limites(frente,48,48,0)!=null;
+            assert SpriteCollabUI.limites(espalda,48,48,0)!=null;
+        }
+        var hoja=new BufferedImage(64,32,BufferedImage.TYPE_INT_ARGB);
+        assert SpriteCollabUI.limites(hoja,32,32,0)==null;
+        hoja.setRGB(7,4,0xffffffff);
+        hoja.setRGB(32+22,25,0xffffffff);
+        assert SpriteCollabUI.limites(hoja,32,32,0).equals(new Rectangle(7,4,16,22));
+        for(double factor:new double[]{0.58,1,1.8}) {
+            var caja=SpriteCollabUI.encuadrar(260,180,120,40,factor);
+            assert Math.abs(caja.width-3*caja.height)<=2;
+            assert caja.y+caja.height==170 && caja.x>=0 && caja.y>=0;
+            assert caja.equals(SpriteCollabUI.encuadrar(260,180,60,20,factor));
+        }
         assert ArteVisualRetro.disponible() : "Falta Tiles/VisualRetro.png";
         BufferedImage base = ArteVisualRetro.suelo(0, null);
         BufferedImage camino = ArteVisualRetro.suelo(1, null);
@@ -36,7 +54,7 @@ public final class ArteVisualRetroSmokeTest {
     }
 
     private static boolean mismosPixeles(BufferedImage a, BufferedImage b) {
-        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++)
             if (a.getRGB(x, y) != b.getRGB(x, y)) return false;
         return true;
     }

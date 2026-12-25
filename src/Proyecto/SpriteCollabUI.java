@@ -8,7 +8,7 @@ import org.w3c.dom.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
-import java.net.*;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -16,14 +16,13 @@ import java.util.List;
 import java.util.concurrent.*;
 
 /**
- * Combate animado con spritesheets oficiales de SpriteCollab.
+ * Combate animado con imágenes locales y hojas compatibles con SpriteCollab.
  * Las animaciones se leen de AnimData.xml y se reproducen a 60 FPS aprox.
- * Los recursos se descargan bajo demanda y se guardan en la caché del usuario.
+ * El juego funciona sin red desde el primer arranque.
  */
 public final class SpriteCollabUI {
-    private static final String RAW = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/";
     private static final Path CACHE = Paths.get(System.getProperty("user.home"), ".pokemon", "spritecollab");
-    private static final ExecutorService DESCARGAS = Executors.newFixedThreadPool(4, r -> {
+    private static final ExecutorService LECTURAS = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "spritecollab-cache"); t.setDaemon(true); return t;
     });
     private static final Map<Integer, CompletableFuture<SpriteSet>> RECURSOS = new ConcurrentHashMap<>();
@@ -488,14 +487,16 @@ public final class SpriteCollabUI {
 
     private static void cargarRetrato(PokemonLuchador p, int ancho, int alto, JLabel destino) {
         int dex = numeroDex(p);
-        if (dex <= 0) return;
         obtenerRecursos(dex).thenAccept(set -> SwingUtilities.invokeLater(() -> {
-            if (set.retrato != null) {
-                Image scaled = escalarManteniendoProporcion(set.retrato, ancho, alto);
-                destino.setText("");
-                destino.setIcon(new ImageIcon(scaled));
-                destino.setToolTipText(set.creditos);
-            }
+            BufferedImage imagen = p.esShiny() ? set.locales.get("shiny_front") : null;
+            if (imagen==null) imagen=set.retrato;
+            if (imagen==null) imagen=set.locales.get("front");
+            if (imagen==null) imagen=set.locales.get("back");
+            if (imagen==null && !p.esShiny()) imagen=set.reservaFrente;
+            if (imagen==null) imagen=recortar(ArteCriaturas.crear(p.getBase(),false,p.esShiny()));
+            destino.setText("");
+            destino.setIcon(new ImageIcon(escalarManteniendoProporcion(imagen, ancho, alto)));
+            destino.setToolTipText(set.creditos);
         }));
     }
 
@@ -513,48 +514,98 @@ public final class SpriteCollabUI {
     }
 
     private static CompletableFuture<SpriteSet> obtenerRecursos(int dex) {
-        return RECURSOS.computeIfAbsent(dex, id -> CompletableFuture.supplyAsync(() -> cargarRecursos(id), DESCARGAS));
+        return RECURSOS.computeIfAbsent(dex, id -> CompletableFuture.supplyAsync(() -> cargarRecursos(id), LECTURAS));
     }
 
     private static SpriteSet cargarRecursos(int dex) {
         SpriteSet set = new SpriteSet();
         cargarSpritesCombateLocales(set, dex);
-        // Un juego con sus propios sprites delanteros/traseros no necesita red.
-        if (set.locales.containsKey("front") && set.locales.containsKey("back")) {
-            set.creditos = "Sprites personalizados cargados desde Tiles/Pokemon";
-            return set;
+        String numero = String.format(Locale.ROOT,"%04d",dex);
+        for (Path dir : List.of(Path.of("Tiles","Pokemon",numero), CACHE.resolve(numero))) {
+            if (!Files.isDirectory(dir)) continue;
+            if (set.retrato==null) set.retrato=leerImagen(dir.resolve("Normal.png"));
+            if (set.hojas.containsKey("Idle") || !Files.isRegularFile(dir.resolve("AnimData.xml"))) continue;
+            try {
+                var animaciones=leerAnimaciones(dir.resolve("AnimData.xml"));
+                for (String nombre : List.of("Idle","Attack","Hurt","Faint")) {
+                    AnimInfo info=animaciones.get(nombre);
+                    if (info==null || info.ancho<=0 || info.alto<=0) continue;
+                    Path ruta=dir.resolve(nombre+"-Anim.png");
+                    if (!Files.isRegularFile(ruta)) continue;
+                    BufferedImage hoja=ImageIO.read(ruta.toFile());
+                    if (hoja==null || hoja.getWidth()%info.ancho!=0 || hoja.getHeight()%info.alto!=0) continue;
+                    info.frente=limites(hoja,info.ancho,info.alto,0);
+                    info.espalda=limites(hoja,info.ancho,info.alto,Math.min(4,hoja.getHeight()/info.alto-1));
+                    if (info.frente==null) continue;
+                    set.animaciones.put(nombre,info);
+                    set.hojas.put(nombre,hoja);
+                }
+                if (Files.isRegularFile(dir.resolve("credits.txt")))
+                    set.creditos=Files.readString(dir.resolve("credits.txt"),StandardCharsets.UTF_8).trim();
+            } catch (Exception ex) {
+                System.err.println("Hoja local inválida en "+dir+": "+ex.getMessage());
+            }
         }
-        String carpeta = String.format(Locale.ROOT, "sprite/%04d/", dex);
-        try {
-            Files.createDirectories(CACHE.resolve(String.format(Locale.ROOT, "%04d", dex)));
-            Path dir = CACHE.resolve(String.format(Locale.ROOT, "%04d", dex));
-            Path xml = asegurar(carpeta + "AnimData.xml", dir.resolve("AnimData.xml"));
-            set.animaciones = leerAnimaciones(xml);
-            set.tamanoSombra = leerTamanoSombra(xml);
-            String[] nombres = {"Idle", "Attack", "Hurt", "Faint"};
-            for (String nombre : nombres) {
-                AnimInfo info = set.animaciones.get(nombre);
-                if (info == null) continue;
-                try {
-                    Path png = asegurar(carpeta + nombre + "-Anim.png", dir.resolve(nombre + "-Anim.png"));
-                    set.hojas.put(nombre, ImageIO.read(png.toFile()));
-                } catch (Exception ignorado) { /* Algunas especies no tienen todas las animaciones. */ }
-            }
-            try {
-                Path portrait = asegurar("portrait/" + String.format(Locale.ROOT, "%04d", dex)
-                        + "/Normal.png", dir.resolve("Normal.png"));
-                set.retrato = ImageIO.read(portrait.toFile());
-            } catch (Exception ignorado) { }
-            try {
-                Path credits = asegurar(carpeta + "credits.txt", dir.resolve("credits.txt"));
-                set.creditos = new String(Files.readAllBytes(credits), StandardCharsets.UTF_8).trim();
-            } catch (Exception ignorado) {
-                set.creditos = "Créditos: PMDCollab SpriteCollab — https://github.com/PMDCollab/SpriteCollab";
-            }
-        } catch (Exception ex) {
-            set.creditos = "SpriteCollab no disponible para esta especie.";
+        if (set.retrato==null && set.hojas.containsKey("Idle") && !set.locales.containsKey("front")) {
+            AnimInfo info=set.animaciones.get("Idle");
+            set.retrato=recortar(set.hojas.get("Idle").getSubimage(0,0,info.ancho,info.alto));
+        }
+        if (set.locales.isEmpty() && set.hojas.isEmpty() && set.retrato==null) {
+            set.reservaFrente=recortar(AtlasReserva.vista(dex,false));
+            set.reservaEspalda=recortar(AtlasReserva.vista(dex,true));
+            set.creditos="Ilustración original de reserva";
         }
         return set;
+    }
+
+    static final class AtlasReserva {
+        private static final BufferedImage ATLAS=cargar();
+        private static BufferedImage cargar() {
+            try {
+                Path ruta=Path.of("Tiles","Pokemon","Reserva.png");
+                if (!Files.isRegularFile(ruta)) return null;
+                BufferedImage img=ImageIO.read(ruta.toFile());
+                return img!=null && img.getWidth()==25*96 && img.getHeight()==41*48 ? img : null;
+            } catch (IOException ex) { return null; }
+        }
+
+        static BufferedImage vista(int dex,boolean espalda) {
+            if (ATLAS==null || dex<1 || dex>1025) return null;
+            int i=dex-1;
+            return ATLAS.getSubimage(96*(i%25)+(espalda ? 48 : 0),48*(i/25),48,48);
+        }
+    }
+
+    private static BufferedImage leerImagen(Path ruta) {
+        if (!Files.isRegularFile(ruta)) return null;
+        try { return recortar(ImageIO.read(ruta.toFile())); }
+        catch (IOException ex) { return null; }
+    }
+
+    // Una caja común por fila evita que la respiración cambie el tamaño de cada fotograma.
+    static Rectangle limites(BufferedImage hoja,int ancho,int alto,int fila) {
+        int izq=ancho, arriba=alto, der=-1, abajo=-1;
+        for (int y=0;y<alto;y++) for (int x=0;x<hoja.getWidth();x++) {
+            if ((hoja.getRGB(x,fila*alto+y)>>>24)==0) continue;
+            int local=x%ancho;
+            izq=Math.min(izq,local); der=Math.max(der,local);
+            arriba=Math.min(arriba,y); abajo=Math.max(abajo,y);
+        }
+        return der<0 ? null : new Rectangle(izq,arriba,der-izq+1,abajo-arriba+1);
+    }
+
+    private static BufferedImage recortar(BufferedImage imagen) {
+        if (imagen==null) return null;
+        Rectangle r=limites(imagen,imagen.getWidth(),imagen.getHeight(),0);
+        return r==null ? null : imagen.getSubimage(r.x,r.y,r.width,r.height);
+    }
+
+    static Rectangle encuadrar(int ancho,int alto,int w,int h,double factor) {
+        int maxW=Math.max(1,ancho-12), maxH=Math.max(1,alto-22);
+        double escala=Math.min((double)maxW/w,(double)maxH/h)*Math.min(1.0,0.78*factor);
+        int destinoW=Math.max(1,(int)Math.round(w*escala));
+        int destinoH=Math.max(1,(int)Math.round(h*escala));
+        return new Rectangle((ancho-destinoW)/2,alto-10-destinoH,destinoW,destinoH);
     }
 
     /**
@@ -568,20 +619,9 @@ public final class SpriteCollabUI {
         String prefijo = String.format(Locale.ROOT, "%04d", dex);
         for (String nombre : List.of("front", "back", "shiny_front", "shiny_back")) {
             Path ruta = Path.of("Tiles", "Pokemon", prefijo + "_" + nombre + ".png");
-            if (!Files.isRegularFile(ruta)) continue;
-            try {
-                BufferedImage imagen = ImageIO.read(ruta.toFile());
-                if (imagen != null && imagen.getWidth() > 0 && imagen.getHeight() > 0)
-                    set.locales.put(nombre, imagen);
-            } catch (IOException ex) {
-                System.err.println("Sprite local no disponible: " + ruta + ": " + ex.getMessage());
-            }
+            BufferedImage imagen=leerImagen(ruta);
+            if (imagen!=null) set.locales.put(nombre,imagen);
         }
-    }
-
-    private static Path asegurar(String remoto, Path local) throws IOException {
-        if (!Files.isRegularFile(local) || Files.size(local) == 0) descargar(remoto, local);
-        return local;
     }
 
     private static Map<String, AnimInfo> leerAnimaciones(Path xml) throws Exception {
@@ -607,14 +647,6 @@ public final class SpriteCollabUI {
         return resultado;
     }
 
-    private static int leerTamanoSombra(Path xml) {
-        try {
-            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml.toFile());
-            NodeList nodos = doc.getElementsByTagName("ShadowSize");
-            return nodos.getLength() == 0 ? 1 : Math.max(1, Integer.parseInt(nodos.item(0).getTextContent().trim()));
-        } catch (Exception ex) { return 1; }
-    }
-
     private static String texto(Element e, String tag) {
         NodeList n = e.getElementsByTagName(tag);
         return n.getLength() == 0 ? null : n.item(0).getTextContent().trim();
@@ -626,24 +658,11 @@ public final class SpriteCollabUI {
 
     private static int numeroDex(PokemonLuchador pokemon) {
         List<PokemonBase> lista = Pokedex.getTodos();
-        String nombre = pokemon.getNombre();
+        String base = pokemon.getBase().getEspecieBaseMega();
+        String nombre = base==null ? pokemon.getNombre() : base;
         for (int i = 0; i < lista.size(); i++)
             if (lista.get(i).getNombre().equalsIgnoreCase(nombre)) return i + 1;
-        String base = pokemon.getBase().getEspecieBaseMega();
-        if (base != null) for (int i = 0; i < lista.size(); i++)
-            if (lista.get(i).getNombre().equalsIgnoreCase(base)) return i + 1;
         return -1;
-    }
-
-    private static void descargar(String recurso, Path destino) throws IOException {
-        URL url = new URL(RAW + recurso);
-        HttpURLConnection c = (HttpURLConnection) url.openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(15000);
-        c.setRequestProperty("User-Agent", "Pokemon-Open-Source-Fangame/1.0");
-        try (InputStream in = c.getInputStream()) {
-            Files.copy(in, destino, StandardCopyOption.REPLACE_EXISTING);
-        } finally { c.disconnect(); }
     }
 
     private static String escapar(String s) {
@@ -656,27 +675,36 @@ public final class SpriteCollabUI {
     private static double escalaEspecie(PokemonLuchador p) {
         if (p == null) return 1.0;
         String n = p.getNombre().toLowerCase(Locale.ROOT);
+        String evolucion=p.getBase().getEvolucion();
         double factor = 1.0;
+        if (evolucion!=null && !evolucion.isBlank()) {
+            factor = 0.76;
+            for (PokemonBase base : Pokedex.getTodos()) {
+                if (p.getNombre().equalsIgnoreCase(base.getEvolucion())) { factor=0.90; break; }
+            }
+        }
+        if (p.getBase().getEspecieBaseMega()!=null) factor=1.18;
         if (n.contains("eternatus")) factor = 1.72;
         else if (n.contains("rayquaza") || n.contains("wailord") || n.contains("groudon") || n.contains("kyogre") || n.contains("zygarde") || n.contains("giratina") || n.contains("lugia") || n.contains("ho-oh") || n.contains("reshiram") || n.contains("zekrom") || n.contains("necrozma")) factor = 1.48;
         else if (n.contains("snorlax") || n.contains("gyarados") || n.contains("dragonite") || n.contains("steelix") || n.contains("onix") || n.contains("torterra") || n.contains("rhyperior") || n.contains("mamoswine")) factor = 1.28;
         else if (n.contains("caterpie") || n.contains("weedle") || n.contains("joltik") || n.contains("cutiefly") || n.contains("cosmoem") || n.contains("flabebe") || n.contains("comfey")) factor = 0.58;
         else if (n.contains("pichu") || n.contains("azurill") || n.contains("togepi") || n.contains("diglett") || n.contains("natu") || n.contains("snom")) factor = 0.72;
-        if (p.estaEnGigamax()) factor *= 1.22;
+
         return Math.max(0.5, Math.min(1.8, factor));
     }
     private static final class AnimInfo {
         int ancho, alto;
+        Rectangle frente, espalda;
         final List<Integer> duraciones = new ArrayList<>();
     }
 
     private static final class SpriteSet {
         final Map<String, BufferedImage> hojas = new HashMap<>();
         final Map<String, BufferedImage> locales = new HashMap<>();
-        Map<String, AnimInfo> animaciones = Collections.emptyMap();
-        BufferedImage retrato;
+        final Map<String, AnimInfo> animaciones = new HashMap<>();
+        BufferedImage retrato, reservaFrente, reservaEspalda;
         String creditos = "";
-        int tamanoSombra = 1;
+
     }
 
     /** Partículas 2D a 30 FPS para marcar visualmente el tipo de movimiento. */
@@ -787,8 +815,12 @@ public final class SpriteCollabUI {
             if (refresco != null) refresco.stop();
         }
 
+        private BufferedImage reserva;
+        private double escalaNormal;
+        private PokemonBase especie;
+
         void mostrarPokemon(PokemonLuchador p) {
-            if (pokemon == p) {
+            if (pokemon == p && especie == p.getBase()) {
                 if (!p.estaVivo() && !animacion.equals("Faint")) reproducir("Faint");
                 else if (p.estaVivo() && animacion.equals("Faint")) reproducir("Idle");
                 repaint();
@@ -797,19 +829,23 @@ public final class SpriteCollabUI {
             if (timer != null) timer.stop();
             pokemon = p;
             recursos = null;
+            especie = p.getBase();
+            escalaNormal = escalaEspecie(p);
+            reserva = recortar(ArteCriaturas.crear(p.getBase(),jugador,p.esShiny()));
             animacion = p.estaVivo() ? "Idle" : "Faint";
             frame = 0;
             inicioEntrada = System.nanoTime();
             repaint();
             int dex = numeroDex(p);
-            if (dex > 0) obtenerRecursos(dex).thenAccept(set -> SwingUtilities.invokeLater(() -> {
-                if (pokemon == p && isDisplayable()) {
+            PokemonBase solicitada=especie;
+            obtenerRecursos(dex).thenAccept(set -> SwingUtilities.invokeLater(() -> {
+                if (pokemon == p && especie==solicitada && isDisplayable()) {
                     recursos = set;
                     setToolTipText("<html>" + escapar(set.creditos).replace("\\n", "<br>") + "</html>");
                     reproducir(p.estaVivo() ? "Idle" : "Faint");
                 }
             }));
-            else reproducir("Idle");
+
         }
 
         void reproducir(String nombre) {
@@ -932,7 +968,6 @@ public final class SpriteCollabUI {
                 }
             }
 
-            g.translate(dx, dy);
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
                     Math.max(0.05f, Math.min(1f, opacidad))));
             BufferedImage spriteBatalla = null;
@@ -942,62 +977,30 @@ public final class SpriteCollabUI {
                 if (spriteBatalla == null) spriteBatalla = recursos.locales.get(cara);
             }
 
-            if (spriteBatalla != null) {
-                // Sprite oficial-style aportado por el proyecto, sin deformar píxeles.
-                double factor = escalaEspecie(pokemon);
-                double escala = Math.min((getWidth() - 24.0) / spriteBatalla.getWidth(),
-                        (getHeight() - 24.0) / spriteBatalla.getHeight()) * 0.73 * factor;
-                int w = Math.max(1, Math.min(getWidth() - 12,
-                        (int) Math.round(spriteBatalla.getWidth() * escala)));
-                int h = Math.max(1, Math.min(getHeight() - 12,
-                        (int) Math.round(spriteBatalla.getHeight() * escala)));
-                int x = (getWidth() - w) / 2;
-                int y = getHeight() - h - 8;
-                g.drawImage(spriteBatalla, x, y, w, h, null);
-            } else if (hoja != null && info != null && info.ancho > 0 && info.alto > 0) {
-                int columnas = Math.max(1, hoja.getWidth() / info.ancho);
-                int filas = Math.max(1, hoja.getHeight() / info.alto);
-                int direccion = jugador ? Math.min(4, filas - 1) : 0;
-                int fotograma = Math.min(frame, columnas - 1);
-                if (!animacion.equals("Idle")
-                        && recursos.hojas.get(animacion) == null) fotograma = tickFallback % columnas;
-                int sx = fotograma * info.ancho, sy = direccion * info.alto;
-                double factor = escalaEspecie(pokemon);
-                double escalaBase = Math.min((getWidth() - 24.0) / info.ancho,
-                        (getHeight() - 24.0) / info.alto) * 0.68;
-                double escala = Math.min(escalaBase * factor,
-                        Math.min((getWidth() - 12.0) / info.ancho,
-                                (getHeight() - 12.0) / info.alto));
-                int w = Math.max(1, (int) Math.round(info.ancho * escala));
-                int h = Math.max(1, (int) Math.round(info.alto * escala));
-                int x = (getWidth() - w) / 2;
-                int y = getHeight() - h - 8;
-                g.drawImage(hoja, x, y, x + w, y + h,
-                        sx, sy, sx + info.ancho, sy + info.alto, null);
-            } else if (recursos != null && recursos.retrato != null) {
-                double factor = escalaEspecie(pokemon);
-                int w = Math.max(24, Math.min(getWidth() - 20, (int) (130 * factor)));
-                int h = Math.max(24, Math.min(getHeight() - 20, (int) (130 * factor)));
-                int x = (getWidth() - w) / 2, y = getHeight() - h - 10;
-                g.drawImage(recursos.retrato, x, y, w, h, null);
-            } else {
-                // Aparece mientras se descarga el arte de SpriteCollab; no deja el campo vacío.
-                g.setColor(new Color(65, 95, 124));
-                int cx = getWidth() / 2, cy = getHeight() / 2;
-                g.fillOval(cx - 28, cy - 30, 56, 56);
-                g.setColor(new Color(255, 255, 255, 230));
-                g.fillArc(cx - 28, cy - 30, 56, 56, 180, 180);
-                g.setColor(new Color(29, 48, 70));
-                g.fillRect(cx - 28, cy - 3, 56, 5);
-                g.setColor(Color.WHITE);
-                g.fillOval(cx - 6, cy - 8, 12, 12);
-                g.setColor(new Color(32, 54, 81));
-                g.setFont(new Font("SansSerif", Font.BOLD, 12));
-                FontMetrics metrics = g.getFontMetrics();
-                String nombre = pokemon.getNombre();
-                g.drawString(nombre, (getWidth() - metrics.stringWidth(nombre)) / 2,
-                        Math.min(getHeight() - 4, cy + 46));
+            BufferedImage imagen=spriteBatalla;
+            Rectangle fuente=null;
+            if (imagen==null && hoja!=null && info!=null) {
+                int columnas=hoja.getWidth()/info.ancho;
+                int columna=recursos.hojas.containsKey(animacion) ? Math.min(frame,columnas-1) : tickFallback%columnas;
+                boolean dorso=jugador && info.espalda!=null;
+                int fila=dorso ? Math.min(4,hoja.getHeight()/info.alto-1) : 0;
+                fuente=new Rectangle(dorso ? info.espalda : info.frente);
+                fuente.translate(columna*info.ancho,fila*info.alto);
+                imagen=hoja;
             }
+            if (imagen==null && recursos!=null) {
+                imagen=recursos.locales.get(jugador ? "front" : "back");
+                if (imagen==null) imagen=recursos.retrato;
+                if (imagen==null && !pokemon.esShiny())
+                    imagen=jugador ? recursos.reservaEspalda : recursos.reservaFrente;
+            }
+            if (imagen==null) imagen=reserva;
+            if (fuente==null) fuente=new Rectangle(0,0,imagen.getWidth(),imagen.getHeight());
+            Rectangle caja=encuadrar(getWidth(),getHeight(),fuente.width,fuente.height,escalaNormal*(pokemon.estaEnGigamax()?1.22:1.0));
+            caja.x+=Math.max(-caja.x,Math.min(dx,getWidth()-caja.x-caja.width));
+            caja.y+=Math.max(-caja.y,dy);
+            g.drawImage(imagen,caja.x,caja.y,caja.x+caja.width,caja.y+caja.height,
+                    fuente.x,fuente.y,fuente.x+fuente.width,fuente.y+fuente.height,null);
             g.dispose();
         }
     }
