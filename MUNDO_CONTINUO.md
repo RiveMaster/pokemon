@@ -8,6 +8,12 @@ Desde la plaza de Villaverde también puedes bajar por el parque hacia la Ruta 8
 
 Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hierba alta. Cada paso en ellas tiene un 16 % de probabilidad de encuentro. Las 11 rutas tienen hierba accesible a pie. Puedes llegar a todos los edificios sin pisarla.
 
+## Pantallas y PC
+
+La aventura usa una sola ventana y conserva su tamaño y posición. Al comenzar un combate, dos grupos de franjas cruzan la pantalla. Las puertas usan un fundido y el PC se abre desde el centro.
+
+En el PC, cambia entre **Equipo** y **PC** para ver las fichas. Pulsa **Depositar** o **Retirar** en la ficha que quieras mover. Siempre debe quedar al menos un Pokémon en el equipo, con un máximo de seis. Pulsa **Esc** o **Volver** para regresar al interior.
+
 ## Música
 
 **Ruta** acompaña la exploración y **Duelo** suena durante los combates. Las dos pistas son instrumentales originales y funcionan sin conexión. Usa el botón **Música** del mapa para ajustar el volumen. **F8** silencia o reactiva la música también durante los combates.

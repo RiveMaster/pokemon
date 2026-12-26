@@ -148,9 +148,8 @@ public final class ExploradorMapa {
 
     private static void abrirVentana(Jugador jugador, MundoContinuo mapa, SpriteJugador2D jugadorSprite,
                                      Point inicio, AtomicReference<Resultado> resultado, CountDownLatch fin) {
-        JFrame ventana = new JFrame("Pokémon — " + jugador.getGeneracion().etiqueta());
-        ventana.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        ventana.setLayout(new BorderLayout());
+        JPanel vista = new JPanel(new BorderLayout());
+        JFrame ventana = Pantallas.ventana();
 
         JLabel estado = new JLabel();
         estado.setOpaque(true);
@@ -169,8 +168,8 @@ public final class ExploradorMapa {
         desplazamiento.getViewport().setBackground(new Color(30, 35, 35));
         JPanel cabecera=new JPanel(new BorderLayout());
         cabecera.add(estado,BorderLayout.CENTER);
-        ventana.add(cabecera,BorderLayout.NORTH);
-        ventana.add(desplazamiento, BorderLayout.CENTER);
+        vista.add(cabecera,BorderLayout.NORTH);
+        vista.add(desplazamiento, BorderLayout.CENTER);
         JPanel controles = new JPanel(new BorderLayout(8, 4));
         controles.setBackground(new Color(239, 245, 250));
         controles.setBorder(BorderFactory.createEmptyBorder(9, 14, 12, 14));
@@ -227,15 +226,21 @@ public final class ExploradorMapa {
         botonChat.addActionListener(e -> chat.abrirEntrada());
         lateralChat.add(botonChat,BorderLayout.SOUTH);
         controles.add(lateralChat,BorderLayout.EAST);
-        ventana.add(controles, BorderLayout.SOUTH);
+        vista.add(controles, BorderLayout.SOUTH);
 
+        WindowAdapter foco=new WindowAdapter(){
+            @Override public void windowLostFocus(WindowEvent e) { lienzo.pasos.cancelar(); }
+        };
+        ventana.addWindowFocusListener(foco);
         Runnable cerrar = () -> {
+            if (fin.getCount()==0) return;
             if (lienzo.estaMoviendo()) { lienzo.salirTrasPaso = true; return; }
             lienzo.detenerTodo();
             MapaCanvas.Posicion p = lienzo.getPosicion();
             resultado.compareAndSet(null, new Resultado(false, p.x, p.y));
+            ventana.removeWindowFocusListener(foco);
+            Pantallas.pausa();
             fin.countDown();
-            ventana.dispose();
         };
 
         if (mapa.esSafari()) {
@@ -249,15 +254,13 @@ public final class ExploradorMapa {
                 long ms=jugador.tiempoSafari(System.currentTimeMillis());
                 reloj.setText(ZonaSafari.reloj(ms));
                 reloj.setBackground(ms<=60_000 ? new Color(166,49,39) : new Color(24,104,75));
-                if(ms==0){
+                if(ms==0 && vista.isShowing()){
                     ((Timer)e.getSource()).stop();
                     cerrar.run();
                 }
             });
             cuenta.setInitialDelay(0);
-            ventana.addWindowListener(new WindowAdapter(){
-                @Override public void windowClosed(WindowEvent e){cuenta.stop();}
-            });
+            lienzo.cuentaSafari=cuenta;
             cuenta.start();
             ayuda.setText("WASD / flechas · Mayús para correr · M para mapa · Esc para salir del safari");
         }
@@ -271,30 +274,8 @@ public final class ExploradorMapa {
         configurarBotonMovimiento(abajo, lienzo, "abajo");
         configurarBotonMovimiento(derecha, lienzo, "derecha");
 
-        ventana.addWindowFocusListener(new WindowAdapter() {
-            @Override public void windowLostFocus(WindowEvent e) { lienzo.pasos.cancelar(); }
-        });
-        ventana.addWindowListener(new WindowAdapter() {
-            @Override public void windowClosing(WindowEvent e) { cerrar.run(); }
-            @Override public void windowClosed(WindowEvent e) {
-                lienzo.detenerTodo();
-                MapaCanvas.Posicion p = lienzo.getPosicion();
-                resultado.compareAndSet(null, new Resultado(false, p.x, p.y));
-                fin.countDown();
-            }
-        });
-
-        // Respetar el área útil del monitor, incluidos portátiles con
-        // barra de tareas: la ventana ya no se abre más alta que la pantalla.
-        Rectangle escritorio = GraphicsEnvironment.getLocalGraphicsEnvironment()
-                .getMaximumWindowBounds();
-        ventana.setSize(Math.min(1050, Math.max(480, escritorio.width - 24)),
-                Math.min(740, Math.max(400, escritorio.height - 24)));
-        ventana.setMinimumSize(new Dimension(
-                Math.min(640, escritorio.width), Math.min(480, escritorio.height)));
-        ventana.setLocationRelativeTo(null);
-        ventana.setVisible(true);
-        SwingUtilities.invokeLater(() -> centrarVista(desplazamiento, lienzo));
+        Pantallas.mostrar("Pokémon — "+jugador.getGeneracion().etiqueta(),vista,cerrar,Pantallas.Efecto.FUNDIDO);
+        centrarVista(desplazamiento, lienzo);
         lienzo.requestFocusInWindow();
     }
 
@@ -1378,7 +1359,10 @@ public final class ExploradorMapa {
             pasoTimer.start();
         }
 
+        private Timer cuentaSafari;
+
         void detenerTodo() {
+            if (cuentaSafari!=null) cuentaSafari.stop();
             if (acercamiento!=null) acercamiento.stop();
             acercamiento=null;
             if (pasos!=null) pasos.cancelar();

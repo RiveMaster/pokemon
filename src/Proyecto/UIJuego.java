@@ -28,7 +28,7 @@ public final class UIJuego {
     public static int elegir(String titulo, String mensaje, String... opciones) {
         if (!disponible() || opciones == null || opciones.length == 0) return -1;
         final int[] seleccion = {-1};
-        JDialog dialogo = crearDialogo(titulo, mensaje);
+        Pantallas.Temporal dialogo = crearDialogo(titulo, mensaje);
         JPanel botones = new JPanel(new GridLayout(0, opciones.length > 4 ? 2 : 1, 9, 9));
         botones.setOpaque(false);
         for (int i = 0; i < opciones.length; i++) {
@@ -49,13 +49,8 @@ public final class UIJuego {
         } else {
             contenido.add(botones, BorderLayout.SOUTH);
         }
-        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
         instalarNavegacion(dialogo);
-        dialogo.pack();
-        dialogo.setMinimumSize(new Dimension(410, dialogo.getHeight()));
-        dialogo.setLocationRelativeTo(null);
-        dialogo.setVisible(true);
+        dialogo.abrir(Pantallas.Efecto.MENU,botones.getComponent(0));
         return seleccion[0];
     }
 
@@ -63,7 +58,7 @@ public final class UIJuego {
         String mensaje = "Elige el género de tu personaje. Puedes cambiarlo desde el menú.";
         if (SpriteJugador2D.enPartida().esPersonalizado())
             mensaje = "Tu hoja personalizada se usará en ambas opciones. Estos son los diseños predeterminados.";
-        JDialog dialogo = crearDialogo("Elige tu personaje", mensaje);
+        Pantallas.Temporal dialogo = crearDialogo("Elige tu personaje", mensaje);
         JPanel opciones = new JPanel(new GridLayout(1, 2, 12, 0));
         opciones.setOpaque(false);
         Jugador.Genero[] respuesta = {null};
@@ -83,18 +78,14 @@ public final class UIJuego {
         JButton volver = boton("Volver", false);
         volver.addActionListener(e -> dialogo.dispose());
         contenido(dialogo).add(volver, BorderLayout.SOUTH);
-        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
         instalarNavegacion(dialogo);
-        dialogo.pack();
-        dialogo.setLocationRelativeTo(null);
-        dialogo.setVisible(true);
+        dialogo.abrir(Pantallas.Efecto.MENU,opciones.getComponent(0));
         return respuesta[0];
     }
 
     public static String pedirTexto(String titulo, String mensaje, String inicial) {
         if (!disponible()) return null;
-        JDialog dialogo = crearDialogo(titulo, mensaje);
+        Pantallas.Temporal dialogo = crearDialogo(titulo, mensaje);
         JTextField campo = new JTextField(inicial == null ? "" : inicial, 22);
         campo.setFont(FUENTE);
         campo.setForeground(TEXTO);
@@ -114,20 +105,14 @@ public final class UIJuego {
         aceptar.addActionListener(e -> { valor[0] = campo.getText().trim(); dialogo.dispose(); });
         cancelar.addActionListener(e -> dialogo.dispose());
         campo.addActionListener(e -> aceptar.doClick());
-        dialogo.getRootPane().setDefaultButton(aceptar);
-        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        dialogo.pack();
-        dialogo.setMinimumSize(new Dimension(410, dialogo.getHeight()));
-        dialogo.setLocationRelativeTo(null);
-        campo.requestFocusInWindow();
-        dialogo.setVisible(true);
+        dialogo.predeterminado(aceptar);
+        dialogo.abrir(Pantallas.Efecto.MENU,campo);
         return valor[0];
     }
 
     public static void mensaje(String titulo, String mensaje) {
         if (!disponible()) { System.out.println(mensaje); return; }
-        JDialog dialogo = crearDialogo(titulo, mensaje);
+        Pantallas.Temporal dialogo = crearDialogo(titulo, mensaje);
         JPanel contenido = contenido(dialogo);
         JButton aceptar = boton("Continuar", true);
         aceptar.addActionListener(e -> dialogo.dispose());
@@ -135,11 +120,8 @@ public final class UIJuego {
         botones.setOpaque(false);
         botones.add(aceptar, BorderLayout.EAST);
         contenido.add(botones, BorderLayout.SOUTH);
-        dialogo.getRootPane().setDefaultButton(aceptar);
-        dialogo.pack();
-        dialogo.setMinimumSize(new Dimension(390, dialogo.getHeight()));
-        dialogo.setLocationRelativeTo(null);
-        dialogo.setVisible(true);
+        dialogo.predeterminado(aceptar);
+        dialogo.abrir(Pantallas.Efecto.MENU,aceptar);
     }
 
     public static boolean confirmar(String titulo, String mensaje) {
@@ -147,12 +129,8 @@ public final class UIJuego {
         return elegir(titulo, mensaje, "Sí", "No") == 0;
     }
 
-    private static JDialog crearDialogo(String titulo, String mensaje) {
-        Window propietario = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        JDialog dialogo = new JDialog(propietario, titulo, Dialog.ModalityType.APPLICATION_MODAL);
-        dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        dialogo.setResizable(false);
-        dialogo.getContentPane().setLayout(new BorderLayout());
+    private static Pantallas.Temporal crearDialogo(String titulo, String mensaje) {
+        Pantallas.Temporal dialogo = new Pantallas.Temporal(titulo);
         JPanel cabecera = new JPanel(new BorderLayout(10, 0)) {
             @Override protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
@@ -191,14 +169,14 @@ public final class UIJuego {
         texto.setColumns(30);
         texto.setRows(Math.max(2, Math.min(5, (mensaje == null ? 0 : mensaje.length()) / 43 + 1)));
         contenido.add(texto, BorderLayout.NORTH);
-        dialogo.getContentPane().add(cabecera, BorderLayout.NORTH);
-        dialogo.getContentPane().add(contenido, BorderLayout.CENTER);
+        dialogo.add(cabecera, BorderLayout.NORTH);
+        dialogo.add(contenido, BorderLayout.CENTER);
         return dialogo;
     }
 
     /** Permite recorrer las opciones con flechas además de Tab y ratón. */
-    private static void instalarNavegacion(JDialog dialogo) {
-        JRootPane raiz = dialogo.getRootPane();
+    private static void instalarNavegacion(Pantallas.Temporal dialogo) {
+        JPanel raiz = dialogo;
         InputMap mapa = raiz.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap acciones = raiz.getActionMap();
         mapa.put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "siguienteOpcion");
@@ -217,8 +195,8 @@ public final class UIJuego {
         });
     }
 
-    private static JPanel contenido(JDialog dialogo) {
-        for (Component componente : dialogo.getContentPane().getComponents()) {
+    private static JPanel contenido(Pantallas.Temporal dialogo) {
+        for (Component componente : dialogo.getComponents()) {
             if (componente instanceof JPanel && "contenido".equals(componente.getName()))
                 return (JPanel) componente;
         }

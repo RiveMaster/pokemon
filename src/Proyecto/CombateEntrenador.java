@@ -13,6 +13,8 @@ public class CombateEntrenador {
     public static boolean combatir(Scanner sc, Jugador jugador, String entrenador, List<PokemonLuchador> rivales) {
         try (var musica = new Musica.Combate()) {
             return combatirInterno(sc, jugador, entrenador, rivales);
+        } finally {
+            if (UIJuego.disponible()) SpriteCollabUI.cerrarCombate();
         }
     }
 

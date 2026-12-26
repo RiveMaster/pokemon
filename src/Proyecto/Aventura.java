@@ -15,7 +15,7 @@ public class Aventura {
         Runtime.getRuntime().addShutdownHook(new Thread(RedLAN::cerrar));
         Musica.iniciar();
         try { jugar(); }
-        finally { Musica.cerrar(); RedLAN.cerrar(); }
+        finally { Pantallas.cerrar(); Musica.cerrar(); RedLAN.cerrar(); }
     }
 
     private static void jugar() {

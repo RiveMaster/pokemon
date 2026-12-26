@@ -43,8 +43,6 @@ public final class SpriteCollabUI {
             if (ventanaCombate == null || !ventanaCombate.isDisplayable()) crearVentanaCombate();
             actualizarLado(jugador, actorJugador, datosJugador, true);
             actualizarLado(rival, actorRival, datosRival, false);
-            ventanaCombate.setVisible(true);
-            ventanaCombate.toFront();
         });
     }
 
@@ -53,7 +51,7 @@ public final class SpriteCollabUI {
             if (actorJugador != null) actorJugador.detener();
             if (actorRival != null) actorRival.detener();
             if (efectosCombate != null) efectosCombate.detener();
-            if (ventanaCombate != null) ventanaCombate.dispose();
+            if (ventanaCombate != null) Pantallas.pausa();
             ventanaCombate = null;
             campoBatalla = null;
             actorJugador = null;
@@ -115,8 +113,7 @@ public final class SpriteCollabUI {
     }
 
     private static void crearVentanaCombate() {
-        ventanaCombate = new JFrame("Pokémon — Combate");
-        ventanaCombate.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        JPanel vista=new JPanel(new BorderLayout());
         JPanel campo = new JPanel(null) {
             @Override protected void paintComponent(Graphics graficos) {
                 super.paintComponent(graficos);
@@ -182,12 +179,9 @@ public final class SpriteCollabUI {
         JPanel zonaInferior = new JPanel(new BorderLayout());
         zonaInferior.add(panelDatos, BorderLayout.NORTH);
         zonaInferior.add(panelInteraccion, BorderLayout.CENTER);
-        ventanaCombate.setLayout(new BorderLayout());
-        ventanaCombate.add(campo, BorderLayout.CENTER);
-        ventanaCombate.add(zonaInferior, BorderLayout.SOUTH);
-        ventanaCombate.setSize(940, 690);
-        ventanaCombate.setMinimumSize(new Dimension(780, 600));
-        ventanaCombate.setLocationRelativeTo(null);
+        vista.add(campo, BorderLayout.CENTER);
+        vista.add(zonaInferior, BorderLayout.SOUTH);
+        ventanaCombate=Pantallas.mostrar("Pokémon — Combate",vista,null,Pantallas.Efecto.COMBATE);
     }
 
     private static JLabel crearEtiquetaDatos() {
@@ -228,7 +222,6 @@ public final class SpriteCollabUI {
             if (ventanaCombate == null || !ventanaCombate.isDisplayable()) crearVentanaCombate();
             actualizarLado(jugador, actorJugador, datosJugador, true);
             actualizarLado(rival, actorRival, datosRival, false);
-            ventanaCombate.setVisible(true);
         });
     }
 
@@ -345,8 +338,6 @@ public final class SpriteCollabUI {
                 JButton foco = primerBoton;
                 SwingUtilities.invokeLater(foco::requestFocusInWindow);
             }
-            ventanaCombate.setVisible(true);
-            ventanaCombate.toFront();
         });
         try {
             latch.await();
@@ -365,66 +356,111 @@ public final class SpriteCollabUI {
         }
     }
 
-    /** Equipo y PC conservan sus cuadrículas de retratos. */
     public static void mostrarColeccion(String titulo, List<PokemonLuchador> pokemon) {
-        if (GraphicsEnvironment.isHeadless()) return;
-        List<PokemonLuchador> copia = pokemon == null ? Collections.emptyList() : new ArrayList<>(pokemon);
-        SwingUtilities.invokeLater(() -> {
-            JFrame f = new JFrame(titulo);
-            f.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            JPanel rejilla = new JPanel(new GridLayout(0, 3, 10, 10));
-            rejilla.setBorder(new EmptyBorder(12, 12, 12, 12));
-            rejilla.setBackground(new Color(235, 241, 247));
-            if (copia.isEmpty()) rejilla.add(new JLabel("No hay Pokémon.", SwingConstants.CENTER));
-            for (PokemonLuchador p : copia) rejilla.add(tarjeta(p));
-            f.add(new JScrollPane(rejilla));
-            f.setSize(650, 520);
-            f.setLocationRelativeTo(null);
-            f.setVisible(true);
-        });
+        coleccion(titulo,pokemon,null);
     }
 
-    /** Vista específica del almacenamiento: cuadrícula amplia con contador de Pokémon. */
     public static void mostrarPC(List<PokemonLuchador> pokemon) {
+        coleccion("PC · Almacenamiento",pokemon,null);
+    }
+
+    static void gestionarPC(List<PokemonLuchador> equipo,List<PokemonLuchador> pc) {
+        coleccion("PC · Almacenamiento",equipo,pc);
+    }
+
+    static boolean transferir(List<PokemonLuchador> equipo,List<PokemonLuchador> pc,
+                              PokemonLuchador p,boolean retirar) {
+        if (retirar ? equipo.size()>=6 : equipo.size()<=1) return false;
+        if (!(retirar ? pc : equipo).remove(p)) return false;
+        (retirar ? equipo : pc).add(p);
+        return true;
+    }
+
+    private static void coleccion(String titulo,List<PokemonLuchador> lista,List<PokemonLuchador> pc) {
         if (GraphicsEnvironment.isHeadless()) return;
-        List<PokemonLuchador> copia = pokemon == null
-                ? Collections.emptyList() : new ArrayList<>(pokemon);
-        SwingUtilities.invokeLater(() -> {
-            JFrame f = new JFrame("PC Pokémon · " + copia.size() + " almacenados");
-            f.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            f.setMinimumSize(new Dimension(720, 520));
-
-            JPanel contenido = new JPanel(new BorderLayout(8, 8));
-            contenido.setBorder(new EmptyBorder(12, 12, 12, 12));
-            contenido.setBackground(new Color(225, 235, 245));
-
-            JLabel titulo = new JLabel("ALMACENAMIENTO POKÉMON", SwingConstants.CENTER);
-            titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, 19f));
-            JLabel contador = new JLabel(copia.size() + " Pokémon guardados", SwingConstants.CENTER);
-            contador.setFont(contador.getFont().deriveFont(13f));
-            JPanel cabecera = new JPanel(new GridLayout(2, 1, 2, 2));
-            cabecera.setOpaque(false);
-            cabecera.add(titulo);
-            cabecera.add(contador);
-            contenido.add(cabecera, BorderLayout.NORTH);
-
-            JPanel rejilla = new JPanel(new GridLayout(0, 4, 10, 10));
-            rejilla.setBorder(new EmptyBorder(8, 4, 8, 4));
-            rejilla.setBackground(new Color(225, 235, 245));
-            if (copia.isEmpty()) {
-                JLabel vacio = new JLabel("Tu PC está vacío. ¡Captura Pokémon para almacenarlos aquí!",
-                        SwingConstants.CENTER);
-                vacio.setFont(vacio.getFont().deriveFont(Font.PLAIN, 15f));
-                rejilla.setLayout(new BorderLayout());
-                rejilla.add(vacio, BorderLayout.CENTER);
-            } else {
-                for (PokemonLuchador p : copia) rejilla.add(tarjeta(p));
+        List<PokemonLuchador> equipo=lista==null ? List.of() : lista;
+        ejecutarEnEDT(()->{
+            Pantallas.Temporal vista=new Pantallas.Temporal(titulo);
+            JPanel barra=new JPanel(new BorderLayout(12,0));
+            barra.setBackground(new Color(0x173459));
+            barra.setBorder(new EmptyBorder(12,16,12,16));
+            JLabel encabezado=new JLabel(titulo);
+            encabezado.setForeground(Color.WHITE);
+            encabezado.setFont(new Font("SansSerif",Font.BOLD,19));
+            barra.add(encabezado,BorderLayout.WEST);
+            JButton volver=new JButton("Volver (Esc)");
+            volver.addActionListener(e->vista.dispose());
+            barra.add(volver,BorderLayout.EAST);
+            vista.add(barra,BorderLayout.NORTH);
+            JLabel ayuda=new JLabel(" ");
+            ayuda.setBorder(new EmptyBorder(10,16,10,16));
+            vista.add(ayuda,BorderLayout.SOUTH);
+            JPanel rejilla=new JPanel();
+            rejilla.setBorder(new EmptyBorder(12,12,12,12));
+            rejilla.setBackground(new Color(0xe4eff7));
+            JScrollPane scroll=new JScrollPane(rejilla);
+            scroll.getVerticalScrollBar().setUnitIncrement(32);
+            vista.add(scroll,BorderLayout.CENTER);
+            JToggleButton grupo=new JToggleButton();
+            JToggleButton cajas=new JToggleButton();
+            if(pc!=null) {
+                ButtonGroup pestañas=new ButtonGroup();
+                pestañas.add(grupo);
+                pestañas.add(cajas);
+                cajas.setSelected(!pc.isEmpty());
+                grupo.setSelected(pc.isEmpty());
+                JPanel tabs=new JPanel(new GridLayout(1,2,6,0));
+                tabs.setOpaque(false);
+                tabs.add(grupo);
+                tabs.add(cajas);
+                barra.add(tabs,BorderLayout.CENTER);
             }
-            contenido.add(new JScrollPane(rejilla), BorderLayout.CENTER);
-            f.setContentPane(contenido);
-            f.setSize(900, 650);
-            f.setLocationRelativeTo(null);
-            f.setVisible(true);
+            class Contenido {
+                void actualizar(){
+                    boolean retirar=pc!=null && cajas.isSelected();
+                    List<PokemonLuchador> listaActual=retirar ? pc : equipo;
+                    if(pc!=null) {
+                        grupo.setText("Equipo  "+equipo.size()+"/6");
+                        cajas.setText("PC  "+pc.size());
+                    }
+                    rejilla.removeAll();
+                    boolean vacio=listaActual.isEmpty();
+                    if(vacio) {
+                        rejilla.setLayout(new BorderLayout());
+                        rejilla.add(new JLabel(retirar ? "El PC está vacío." : "No hay Pokémon.",SwingConstants.CENTER));
+                    } else {
+                        rejilla.setLayout(new GridLayout(0,3,10,10));
+                        for(PokemonLuchador p:listaActual) {
+                            JPanel ficha=new JPanel(new BorderLayout());
+                            ficha.add(tarjeta(p));
+                            if(pc!=null){
+                                JButton mover=new JButton(retirar ? "Retirar" : "Depositar");
+                                mover.setEnabled(retirar ? equipo.size()<6 : equipo.size()>1);
+                                mover.addActionListener(e->{
+                                    if(!retirar && !UIJuego.confirmar("Depósito","¿Enviar a "+p.getNombre()+" al PC?"))return;
+                                    if(transferir(equipo,pc,p,retirar)){
+                                        actualizar();
+                                        ayuda.setText(p.getNombre()+(retirar ? " se ha unido al equipo." : " se ha guardado en el PC."));
+                                    }
+                                });
+                                ficha.add(mover,BorderLayout.SOUTH);
+                            }
+                            rejilla.add(ficha);
+                        }
+                    }
+                    ayuda.setText(pc==null ? "Esc para volver" :
+                            retirar && equipo.size()>=6 ? "Equipo completo. Deposita un Pokémon para hacer sitio." :
+                            !retirar && equipo.size()<=1 ? "Debes conservar al menos un Pokémon en el equipo." :
+                            "Selecciona Equipo o PC para mover Pokémon.");
+                    rejilla.revalidate();
+                    rejilla.repaint();
+                }
+            }
+            Contenido contenido=new Contenido();
+            grupo.addActionListener(e->contenido.actualizar());
+            cajas.addActionListener(e->contenido.actualizar());
+            contenido.actualizar();
+            vista.abrir(Pantallas.Efecto.TERMINAL,volver);
         });
     }
 

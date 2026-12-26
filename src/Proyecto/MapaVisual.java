@@ -34,24 +34,20 @@ final class MapaVisual extends JPanel {
     }
 
     static void abrir(JComponent origen,Jugador jugador,MundoContinuo mundo,Point punto){
-        Window padre=SwingUtilities.getWindowAncestor(origen);
-        JDialog ventana=new JDialog(padre,"Mapa · "+jugador.getGeneracion().etiqueta(),Dialog.ModalityType.DOCUMENT_MODAL);
-        ventana.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        Pantallas.Temporal ventana=new Pantallas.Temporal("Mapa · "+jugador.getGeneracion().etiqueta());
         MapaVisual vista=new MapaVisual(mundo,jugador.getGeneracion(),punto);
-        ventana.setContentPane(vista);
+        vista.setFocusable(true);
+        ventana.add(vista);
         instalar(vista,()->true,ventana::dispose);
-        vista.registerKeyboardAction(e->ventana.dispose(),KeyStroke.getKeyStroke("ESCAPE"),WHEN_IN_FOCUSED_WINDOW);
+        boolean[] region={false};
         if(vista.local()){
             vista.registerKeyboardAction(e->{
+                region[0]=true;
                 ventana.dispose();
-                abrirRegion(origen,jugador);
             },KeyStroke.getKeyStroke("G"),WHEN_IN_FOCUSED_WINDOW);
         }
-        Rectangle pantalla=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        vista.setPreferredSize(new Dimension(Math.min(1060,pantalla.width-40),Math.min(804,pantalla.height-80)));
-        ventana.pack();
-        ventana.setLocationRelativeTo(padre);
-        ventana.setVisible(true);
+        ventana.abrir(Pantallas.Efecto.TERMINAL,vista);
+        if(region[0]) abrirRegion(origen,jugador);
         origen.requestFocusInWindow();
     }
 

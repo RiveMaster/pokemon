@@ -229,12 +229,9 @@ public final class InterioresAtlasUsuario {
     }
 
     static void abrirSala(JFrame padre, Interior i, String titulo, Runnable volver,
-                          Jugador personaje, String evento, Runnable trucos, java.util.function.BiConsumer<JDialog,Mueble> servicio) {
+                          Jugador personaje, String evento, Runnable trucos, java.util.function.BiConsumer<Pantallas.Temporal,Mueble> servicio) {
         AtlasUsuario16 atlas=i.atlas;
-        JDialog ventana=new JDialog(padre,titulo,
-                Dialog.ModalityType.DOCUMENT_MODAL);
-        ventana.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        ventana.setLayout(new BorderLayout());
+        Pantallas.Temporal ventana=new Pantallas.Temporal(titulo);
         JLabel estado=new JLabel(" WASD / flechas · Mayús para correr · M para mapa · E para interactuar · Esc para salir");
         estado.setBorder(BorderFactory.createEmptyBorder(8,10,8,10));
         ventana.add(estado,BorderLayout.NORTH);
@@ -319,7 +316,7 @@ public final class InterioresAtlasUsuario {
                 getActionMap().put("interactuar",new AbstractAction(){
                     @Override public void actionPerformed(ActionEvent e){
                         pasos.cancelar();
-                        if(animacion.isRunning() && actual.esSalida(px,py))return;
+                        if(animacion.isRunning())return;
                         Mueble mueble=objetivo();
                         estado.setText(mueble==null?" Nada de interés cerca.":" "+mueble.descripcion());
                         if(mueble!=null && servicio!=null) {
@@ -329,7 +326,7 @@ public final class InterioresAtlasUsuario {
                                 return;
                             }
                             servicio.accept(ventana,mueble);
-                            SwingUtilities.invokeLater(() -> ventana.requestFocusInWindow());
+                            SwingUtilities.invokeLater(Sala.this::requestFocusInWindow);
                         }
                     }
                 });
@@ -376,6 +373,7 @@ public final class InterioresAtlasUsuario {
             }
         }
         Sala lienzo=new Sala();
+        ventana.unregisterKeyboardAction(KeyStroke.getKeyStroke("ESCAPE"));
         if(personaje!=null) MapaVisual.instalar(lienzo,()->!lienzo.actual.esSalida(lienzo.px,lienzo.py),()->{
             lienzo.pasos.cancelar();
             MapaVisual.abrirRegion(lienzo,personaje);
@@ -385,9 +383,6 @@ public final class InterioresAtlasUsuario {
             if(lienzo.actual.esSalida(lienzo.px,lienzo.py))return;
             trucos.run();
             lienzo.requestFocusInWindow();
-        });
-        ventana.addWindowFocusListener(new java.awt.event.WindowAdapter(){
-            @Override public void windowLostFocus(java.awt.event.WindowEvent e){lienzo.pasos.cancelar();}
         });
         ventana.add(lienzo,BorderLayout.CENTER);
         JPanel acciones=new JPanel(new GridLayout(1,2,8,0));
@@ -401,21 +396,18 @@ public final class InterioresAtlasUsuario {
         acciones.add(interactuar);
         acciones.add(salir);
         ventana.add(acciones,BorderLayout.SOUTH);
-        ventana.pack();
-        Rectangle limites=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        double escala=Math.min(1,Math.min((limites.height-110.0)/(ALTO*TILE*ESCALA),
-                (limites.width-24.0)/(ANCHO*TILE*ESCALA)));
-        if(servicio!=null && escala<1){
-            lienzo.setPreferredSize(new Dimension((int)(ANCHO*TILE*ESCALA*escala),
-                    (int)(ALTO*TILE*ESCALA*escala)));
-            ventana.pack();
+        if (personaje==null) {
+            // El visor de recursos del editor se ejecuta fuera de la partida.
+            JDialog visor=new JDialog(padre,titulo,Dialog.ModalityType.DOCUMENT_MODAL);
+            ventana.alCerrar=visor::dispose;
+            visor.setContentPane(ventana);
+            visor.pack();
+            visor.setLocationRelativeTo(padre);
+            visor.setVisible(true);
+            visor.dispose();
+        } else {
+            ventana.abrir(Pantallas.Efecto.FUNDIDO,lienzo);
         }
-        ventana.setLocationRelativeTo(padre);
-        ventana.addWindowListener(new java.awt.event.WindowAdapter(){
-            @Override public void windowClosed(java.awt.event.WindowEvent e){
-                if(volver!=null)volver.run();
-            }
-        });
-        ventana.setVisible(true);
+        if(volver!=null)volver.run();
     }
 }

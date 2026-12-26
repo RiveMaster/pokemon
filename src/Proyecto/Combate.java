@@ -18,6 +18,8 @@ public class Combate {
     public static void combateInicial(Jugador jugador, Rival rival, Scanner sc) {
         try (var musica = new Musica.Combate()) {
             combateInicialInterno(jugador, rival, sc);
+        } finally {
+            if (UIJuego.disponible()) SpriteCollabUI.cerrarCombate();
         }
     }
 
@@ -144,6 +146,8 @@ public class Combate {
     public static void combateRival(Jugador Jugar, Rival tontito,PokemonLuchador jugador, PokemonLuchador rival, Scanner sc) {
         try (var musica = new Musica.Combate()) {
             combateRivalInterno(Jugar, tontito, jugador, rival, sc);
+        } finally {
+            if (UIJuego.disponible()) SpriteCollabUI.cerrarCombate();
         }
     }
 
@@ -208,6 +212,8 @@ public class Combate {
     public static void combatepodemita(Jugador jugadorCompleto, PokemonLuchador pokemonJugador, PokemonLuchador pokemonpodemita, Gobierno gobierno, Scanner sc){
         try (var musica = new Musica.Combate()) {
             combatepodemitaInterno(jugadorCompleto, pokemonJugador, pokemonpodemita, gobierno, sc);
+        } finally {
+            if (UIJuego.disponible()) SpriteCollabUI.cerrarCombate();
         }
     }
 
@@ -327,6 +333,8 @@ public class Combate {
     public static void combateSalvaje(Jugador jugadorCompleto, PokemonLuchador pokemonJugador, PokemonLuchador salvaje, Scanner sc) {
         try (var musica = new Musica.Combate()) {
             combateSalvajeInterno(jugadorCompleto, pokemonJugador, salvaje, sc);
+        } finally {
+            if (UIJuego.disponible()) SpriteCollabUI.cerrarCombate();
         }
     }
 
