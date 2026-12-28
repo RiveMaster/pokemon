@@ -7,7 +7,7 @@ import java.awt.image.BufferedImage;
 
 /** Una sola ventana durante la aventura. Todos los cambios se hacen en el hilo de Swing. */
 final class Pantallas {
-    enum Efecto { COMBATE, TERMINAL, FUNDIDO, MENU }
+    enum Efecto { COMBATE, TERMINAL, CIERRE, PUERTA, FUNDIDO, MENU }
     private static JFrame marco;
     private static Runnable salida;
     private static final Color NOCHE = new Color(0x10213c);
@@ -35,6 +35,13 @@ final class Pantallas {
         return marco;
     }
 
+    static long esperaEntrada(boolean jugador) {
+        if(marco==null) return 0;
+        Cortina c=(Cortina)marco.getGlassPane();
+        if (!c.isVisible() || c.efecto!=Efecto.COMBATE) return 0;
+        return Math.max(0, c.inicio+(jugador?475:395)*1_000_000L-System.nanoTime());
+    }
+
     static void cerrar() {
         SwingUtilities.invokeLater(() -> {
             if (marco!=null) {
@@ -52,6 +59,8 @@ final class Pantallas {
         BufferedImage imagen=new BufferedImage(panel.getWidth(),panel.getHeight(),BufferedImage.TYPE_INT_RGB);
         Graphics2D g=imagen.createGraphics();
         panel.printAll(g);
+        Cortina cortina=(Cortina)marco.getGlassPane();
+        if (cortina.isVisible()) cortina.paint(g);
         g.dispose();
         return imagen;
     }
@@ -84,7 +93,11 @@ final class Pantallas {
         f.setContentPane(contenido);
         if (!f.isVisible()) f.setVisible(true);
         f.validate();
-        ((Cortina)f.getGlassPane()).iniciar(previa,efecto);
+        Cortina cortina=(Cortina)f.getGlassPane();
+        // La salida del interior ya abre el iris. Al reconstruir la calle solo
+        // cambia el panel que hay debajo, sin reiniciar la animación.
+        if (!(efecto==Efecto.FUNDIDO && cortina.isVisible() && cortina.efecto==Efecto.PUERTA))
+            cortina.iniciar(previa,efecto);
         return f;
     }
 
@@ -166,47 +179,111 @@ final class Pantallas {
             try { espera.enter(); }
             finally {
                 espera=null;
-                mostrar(nombre,anterior,salir,efecto);
+                mostrar(nombre,anterior,salir,efecto==Efecto.TERMINAL ? Efecto.CIERRE : efecto);
                 f.getRootPane().setDefaultButton(principal);
                 if (previo!=null) previo.requestFocusInWindow();
             }
         }
     }
 
-    /** Dibuja la escena saliente encima de la entrante, sin escalar las figuras. */
-    static void pintar(Graphics2D g,BufferedImage anterior,int w,int h,double t,Efecto efecto) {
-        if (t>=1) return;
-        if (t<=0) { g.drawImage(anterior,0,0,w,h,null); return; }
-        double p=t*t*(3-2*t);
-        if (efecto==Efecto.COMBATE) {
-            for(int i=0;i<12;i++){
-                int y=h*i/12, alto=h*(i+1)/12-y;
-                int borde=(int)Math.round(w*(1-Math.abs(2*p-1)));
-                boolean izquierda=i%2==0;
-                int x=izquierda ? 0 : w-borde;
-                if (p<0.5) {
-                    g.setClip(0,y,w,alto);
-                    g.drawImage(anterior,0,0,w,h,null);
-                    g.setClip(0,0,w,h);
+    private static double suave(double t) {
+        t=Math.max(0,Math.min(1,t));
+        return t*t*(3-2*t);
+    }
+
+    /** La escena anterior se pinta una sola vez, respetando el recorte de Swing. */
+    static void pintar(Graphics2D original,BufferedImage anterior,int w,int h,double t,Efecto efecto) {
+        if (t>=1 || w<=0 || h<=0) return;
+        Graphics2D g=(Graphics2D)original.create();
+        try {
+            if (t<=0) { g.drawImage(anterior,0,0,w,h,null); return; }
+            switch (efecto) {
+                case COMBATE -> duelo(g,anterior,w,h,t);
+                case TERMINAL, CIERRE -> terminal(g,anterior,w,h,t,efecto==Efecto.CIERRE);
+                case PUERTA -> {
+                    // Iris de píxeles: cerrar sobre la calle y abrir sobre el interior.
+                    if(t<.5) g.drawImage(anterior,0,0,w,h,null);
+                    double radio=suave(Math.abs(t*2-1))*Math.hypot(w,h)/2;
+                    int paso=Math.max(3,h/96);
+                    g.setColor(NOCHE);
+                    for(int y=0;y<h;y+=paso){
+                        double dy=y+paso*.5-h*.5;
+                        int dx=(int)Math.sqrt(Math.max(0,radio*radio-dy*dy))/paso*paso;
+                        int borde=Math.max(0,(w+1)/2-dx);
+                        g.fillRect(0,y,borde,paso);
+                        g.fillRect(w-borde,y,borde,paso);
+                    }
                 }
-                g.setColor(NOCHE);
-                g.fillRect(x,y,borde,alto);
-                g.setColor(i%3==0 ? ORO : AGUA);
-                g.fillRect(izquierda ? borde-6 : x,y,6,alto);
+                default -> {
+                    g.setComposite(AlphaComposite.SrcOver.derive((float)(1-suave(t))));
+                    g.drawImage(anterior,0,0,w,h,null);
+                }
             }
-        } else if (efecto==Efecto.TERMINAL) {
-            int alto=(int)Math.round(h*p), y=(h-alto)/2;
-            g.setClip(0,0,w,y);
-            g.drawImage(anterior,0,0,w,h,null);
-            g.setClip(0,y+alto,w,h-y-alto);
-            g.drawImage(anterior,0,0,w,h,null);
-            g.setClip(0,0,w,h);
+        } finally { g.dispose(); }
+    }
+
+    private static void duelo(Graphics2D g,BufferedImage anterior,int w,int h,double t) {
+        if(t<.5) g.drawImage(anterior,0,0,w,h,null);
+        int u=Math.max(1,Math.min(w/200,h/120));
+        double fase=Math.min(t,1-t);
+        // Dos cortinas oblicuas con estelas escalonadas se cruzan en el centro.
+        for(int i=0;i<2;i++) {
+            Graphics2D lado=(Graphics2D)g.create();
+            if(i==1) { lado.translate(w,h); lado.rotate(Math.PI); }
+            int salto=h/4;
+            int x=(int)Math.round((w+salto+14*u)*suave(fase/.39))-salto-14*u;
+            lado.setColor(i==0 ? new Color(0x153967) : new Color(0x852d4c));
+            lado.fillPolygon(new int[]{0,x+salto,x,0},new int[]{0,0,h/2+1,h/2+1},4);
+            lado.setColor(i==0 ? AGUA : ORO);
+            lado.fillPolygon(new int[]{x+salto,x+salto+3*u,x+3*u,x},new int[]{0,0,h/2+1,h/2+1},4);
+            for (int j=0;j<15;j++){
+                int y=(j*13%15)*h/30;
+                int largo=u*(8+(j*17)%47);
+                int punta=(int)((w+largo)*suave((fase-.008*(j%6))/.4));
+                lado.setColor(new Color(255,255,255,35+(j%3)*15));
+                lado.fillRect(punta-largo,y,largo,u*(1+j%2));
+            }
+            lado.dispose();
+        }
+        double fuerza=suave((fase-.22)/.17);
+        if(fuerza<=0)return;
+        g.setComposite(AlphaComposite.SrcOver.derive((float)fuerza));
+        g.translate(w/2,h/2);
+        int r=(int)((16+4*fuerza)*u);
+        g.setColor(ORO);
+        g.fillPolygon(new int[]{-r,4*u,r,-4*u},new int[]{0,-r,0,r},4);
+        g.setColor(NOCHE);
+        g.fillPolygon(new int[]{-r+2*u,4*u,r-2*u,-4*u},new int[]{0,-r+2*u,0,r-2*u},4);
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(Font.SANS_SERIF,Font.BOLD|Font.ITALIC,12*u));
+        g.drawString("VS",-g.getFontMetrics().stringWidth("VS")/2,4*u);
+    }
+
+    private static void terminal(Graphics2D g,BufferedImage anterior,int w,int h,double t,boolean cerrar) {
+        double p=suave(cerrar ? 1-t : t);
+        int alto=(int)Math.round(h*p), y=(h-alto)/2;
+        Graphics2D capa=(Graphics2D)g.create();
+        if (cerrar) capa.clipRect(0,y,w,alto);
+        else {
+            var marco=new java.awt.geom.Area(new Rectangle(0,0,w,h));
+            marco.subtract(new java.awt.geom.Area(new Rectangle(0,y,w,alto)));
+            capa.clip(marco);
+        }
+        capa.drawImage(anterior,0,0,w,h,null);
+        capa.dispose();
+        int u=Math.max(1,h/240);
+        g.setComposite(AlphaComposite.SrcOver.derive((float)Math.sin(t*Math.PI)));
+        for(int lado=0;lado<2;lado++){
+            int borde=lado==0 ? y : y+alto;
+            for(int j=6;j>=1;j--){
+                g.setColor(new Color(44,202,209,120/j));
+                g.fillRect(0,borde-j*u,w,2*j*u);
+            }
+            g.setColor(Color.WHITE);
+            g.fillRect(0,borde-u,w,2*u);
             g.setColor(AGUA);
-            g.fillRect(0,y,w,3);
-            g.fillRect(0,y+alto-3,w,3);
-        } else {
-            g.setComposite(AlphaComposite.SrcOver.derive((float)(1-p)));
-            g.drawImage(anterior,0,0,w,h,null);
+            for(int x=0;x<w;x+=12*u)
+                g.fillRect(x,borde+(lado==0 ? 2 : -4)*u,7*u,2*u);
         }
     }
 
@@ -229,8 +306,10 @@ final class Pantallas {
             previa=imagen;
             efecto=tipo;
             ms=switch(tipo) {
-                case COMBATE -> 480;
-                case TERMINAL -> 290;
+                case COMBATE -> 640;
+                case PUERTA -> 390;
+                case CIERRE -> 230;
+                case TERMINAL -> 320;
                 case FUNDIDO -> 240;
                 case MENU -> 115;
             };

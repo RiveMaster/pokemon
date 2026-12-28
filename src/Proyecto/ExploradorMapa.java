@@ -1333,6 +1333,7 @@ public final class ExploradorMapa {
             repaint();
         }
 
+        private double elevacion;
         void caminar(int x, int y, int dx, int dy, Runnable fin) {
             if (moviendo) return;
             mirar(dx, dy);
@@ -1345,6 +1346,7 @@ public final class ExploradorMapa {
             fotogramaPaso = 1 + (pasoSecuencia++ % 2);
             pasoTimer = new Timer(16, e -> {
                 double avance = Math.min(1.0, (System.nanoTime() - inicio) / (double) duracion);
+                elevacion = Math.sin(avance*Math.PI)*(duracion<100_000_000L ? .085 : .045);
                 pantallaX = anteriorX + (x - anteriorX) * avance;
                 pantallaY = anteriorY + (y - anteriorY) * avance;
                 repaint();
@@ -1376,6 +1378,7 @@ public final class ExploradorMapa {
             if (pasoTimer != null) pasoTimer.stop();
             pasoTimer = null;
             moviendo = false;
+            elevacion = 0;
             pantallaX = jugadorX;
             pantallaY = jugadorY;
             repaint();
@@ -1423,7 +1426,7 @@ public final class ExploradorMapa {
                     g.drawString(nombre, rx + tam / 2 - m.stringWidth(nombre) / 2, nombreY - 2);
                 }
             }
-            sprite.pintar(g, direccion, moviendo ? fotogramaPaso : 0, x, y, tam);
+            sprite.pintar(g, direccion, moviendo ? fotogramaPaso : 0, x, y-(int)Math.round(tam*elevacion), tam);
             g.dispose();
         }
 

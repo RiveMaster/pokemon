@@ -406,7 +406,7 @@ public final class InterioresAtlasUsuario {
             visor.setVisible(true);
             visor.dispose();
         } else {
-            ventana.abrir(Pantallas.Efecto.FUNDIDO,lienzo);
+            ventana.abrir(Pantallas.Efecto.PUERTA,lienzo);
         }
         if(volver!=null)volver.run();
     }

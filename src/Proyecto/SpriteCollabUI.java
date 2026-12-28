@@ -743,7 +743,7 @@ public final class SpriteCollabUI {
 
     }
 
-    /** Partículas 2D a 30 FPS para marcar visualmente el tipo de movimiento. */
+    /** Efectos de ataque dibujados en la capa superior del campo. */
     private static final class EfectosCombate extends JComponent {
         private javax.swing.Timer timer;
         private String tipo = "normal";
@@ -761,8 +761,8 @@ public final class SpriteCollabUI {
             this.jugador = jugador;
             inicio = System.nanoTime();
             avance = 0;
-            timer = new javax.swing.Timer(33, e -> {
-                avance = Math.min(1.0, (System.nanoTime() - inicio) / 480_000_000.0);
+            timer = new javax.swing.Timer(16, e -> {
+                avance = Math.min(1.0, (System.nanoTime() - inicio) / 560_000_000.0);
                 repaint();
                 if (avance >= 1.0) detener();
             });
@@ -800,25 +800,66 @@ public final class SpriteCollabUI {
             int destinoX = jugador ? ancho * 72 / 100 : ancho * 28 / 100;
             int origenY = jugador ? alto * 58 / 100 : alto * 28 / 100;
             int destinoY = jugador ? alto * 28 / 100 : alto * 58 / 100;
-            int x = (int) Math.round(origenX + (destinoX - origenX) * t);
-            int y = (int) Math.round(origenY + (destinoY - origenY) * t);
-            for (int i = 0; i < 13; i++) {
-                double fase = i * 2.399 + t * 7;
-                int radio = 10 + (i % 4) * 8;
-                int px = x + (int) (Math.cos(fase) * radio);
-                int py = y + (int) (Math.sin(fase) * radio * .7);
-                int tamaño = 4 + ((i * 3) % 7);
-                int alfa = (int) (210 * (1.0 - t));
-                g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), Math.max(0, alfa)));
-                g.fillRect(px - tamaño / 2, py - tamaño / 2, tamaño, tamaño);
-                if (i % 3 == 0) {
-                    g.setColor(new Color(255, 255, 255, Math.max(0, alfa - 35)));
-                    g.fillRect(px, py, 3, 3);
-                }
-            }
+            boolean rayo=tipo.contains("electr") || tipo.contains("eléctr");
+            boolean agua=tipo.contains("agua") || tipo.contains("water");
+            boolean fuego=tipo.contains("fire") || tipo.contains("fuego");
+            pintarGolpe(g,base,origenX,origenY,destinoX,destinoY,t,
+                    Math.max(2,Math.min(ancho/225,alto/100)),rayo,agua,fuego);
             g.dispose();
         }
     }
+
+    /** Preparación, recorrido e impacto. El cálculo depende del tiempo, no del número de repintados. */
+    static void pintarGolpe(Graphics2D g,Color base,int ox,int oy,int dx,int dy,double t,
+                             int u,boolean rayo,boolean agua,boolean fuego) {
+        if (t<=0 || t>=1) return;
+        double viaje=Math.min(1,Math.max(0,(t-.15)/.55));
+        double impacto=Math.max(0,(t-.70)/.30);
+        g.setComposite(AlphaComposite.SrcOver.derive((float)(Math.min(1,t*8)*(1-impacto))));
+        if (rayo) {
+            for(int capa=0;capa<2;capa++){
+                g.setStroke(new BasicStroke((capa==0 ? 4 : 1)*u,BasicStroke.CAP_SQUARE,BasicStroke.JOIN_BEVEL));
+                g.setColor(capa==0 ? base : Color.WHITE);
+                int x=ox,y=oy;
+                for(int i=1;i<=12;i++){
+                    double p=Math.min(i/12.0,viaje);
+                    int nx=ox+(int)((dx-ox)*p);
+                    int ny=oy+(int)((dy-oy)*p);
+                    if(p<viaje) ny+=(i%2==0?1:-1)*u*(3+(i+(int)(t*15))%5);
+                    g.drawLine(x,y,nx,ny);
+                    x=nx; y=ny;
+                    if(p==viaje)break;
+                }
+            }
+        } else {
+            for(int i=10;i>=0;i--){
+                double p=Math.max(0,viaje-i*.032);
+                int x=ox+(int)((dx-ox)*p);
+                int y=oy+(int)((dy-oy)*p-Math.sin(p*Math.PI)*u*(agua?22:8));
+                y+=(int)(i*u*.38*Math.sin(i*2+t*19));
+                int radio=Math.max(1,(int)(u*(1-i*.075)*(fuego ? 5 : 3.5)));
+                g.setColor(base.darker());
+                g.fillOval(x-radio-u,y-radio-u,2*(radio+u),2*(radio+u));
+                g.setColor(base);
+                g.fillOval(x-radio,y-radio,2*radio,2*radio);
+                g.setColor(fuego ? ORO_FUEGO : Color.WHITE);
+                g.fillRect(x-radio/2,y-radio/2,radio,radio);
+            }
+        }
+        if(impacto>0) {
+            Graphics2D destello=(Graphics2D)g.create();
+            destello.translate(dx,dy);
+            for(int i=0;i<12;i++){
+                destello.rotate(Math.PI/6);
+                int inicio=(int)(impacto*18*u);
+                int fin=inicio+(int)((1-impacto)*u*(i%2==0?19:10));
+                destello.setColor(i%2==0 ? base : Color.WHITE);
+                destello.fillPolygon(new int[]{inicio,fin,inicio},new int[]{-2*u,0,2*u},3);
+            }
+            destello.dispose();
+        }
+    }
+    private static final Color ORO_FUEGO=new Color(0xffdf74);
 
     /** SpriteCollab con acciones, movimiento y efectos pixel-art superpuestos. */
     private static final class SpriteActor extends JPanel {
@@ -838,7 +879,9 @@ public final class SpriteCollabUI {
             this.jugador = jugador;
             setOpaque(false);
             // El reloj de presentación no cambia estadísticas ni los tiempos de combate.
-            refresco = new javax.swing.Timer(33, e -> {
+            refresco = new javax.swing.Timer(16, e -> {
+                boolean reposo="Idle".equals(animacion) && progreso(inicioEntrada,315)>=1;
+                ((javax.swing.Timer)e.getSource()).setDelay(reposo ? 33 : 16);
                 if (pokemon != null && isDisplayable()) repaint();
             });
             refresco.start();
@@ -870,7 +913,7 @@ public final class SpriteCollabUI {
             reserva = recortar(ArteCriaturas.crear(p.getBase(),jugador,p.esShiny()));
             animacion = p.estaVivo() ? "Idle" : "Faint";
             frame = 0;
-            inicioEntrada = System.nanoTime();
+            inicioEntrada = System.nanoTime() + Pantallas.esperaEntrada(jugador);
             repaint();
             int dex = numeroDex(p);
             PokemonBase solicitada=especie;
@@ -878,7 +921,8 @@ public final class SpriteCollabUI {
                 if (pokemon == p && especie==solicitada && isDisplayable()) {
                     recursos = set;
                     setToolTipText("<html>" + escapar(set.creditos).replace("\\n", "<br>") + "</html>");
-                    reproducir(p.estaVivo() ? "Idle" : "Faint");
+                    if (animacion.equals("Idle") || animacion.equals("Faint"))
+                        reproducir(p.estaVivo() ? "Idle" : "Faint");
                 }
             }));
 
@@ -970,26 +1014,29 @@ public final class SpriteCollabUI {
             g.setColor(new Color(45, 60, 55, 78));
             g.fillOval((getWidth() - shadowW) / 2, getHeight() - 20, shadowW, 12);
 
-            double entrada = progreso(inicioEntrada, 420);
+            double entrada = animacion.equals("Idle") ? progreso(inicioEntrada, 315) : 1;
             int dx = 0, dy = 0;
             float opacidad = 1f;
             if (entrada < 1) {
-                dx += (int) Math.round((jugador ? -50 : 50) * (1.0 - entrada));
-                opacidad = (float) (0.15 + entrada * 0.85);
+                double resto=Math.pow(1-entrada,3);
+                dx += (int)Math.round((jugador ? -1 : 1)*getWidth()*.30*resto);
+                dy -= (int)Math.round(Math.sin(entrada*Math.PI)*getHeight()*.045);
+                opacidad=(float)Math.min(1,entrada*2.8);
             }
             double fase;
             switch (animacion) {
                 case "Attack" -> {
                     fase = progreso(inicioAccion, 560);
-                    double empuje = Math.sin(fase * Math.PI);
-                    dx += (int) Math.round((jugador ? 30 : -30) * empuje);
-                    dy -= (int) Math.round(9 * empuje);
+                    double empuje = fase<.18 ? -.28*Math.sin(fase/.18*Math.PI)
+                            : Math.pow(Math.sin((fase-.18)/.82*Math.PI),2);
+                    dx += (int)Math.round((jugador ? 1 : -1)*getWidth()*.13*empuje);
+                    dy -= (int)Math.round(getHeight()*.045*empuje);
                 }
                 case "Hurt" -> {
                     fase = progreso(inicioAccion, 380);
                     if (fase < 1) {
-                        dx += (int) (Math.sin(fase * Math.PI * 9) * 7);
-                        opacidad *= (fase < .80 && ((int) (fase * 9)) % 2 == 0) ? 0.50f : 1f;
+                        dx += (int)((jugador ? -1 : 1)*Math.sin(fase*Math.PI*4)*16*(1-fase));
+                        opacidad *= (float)(1-.38*Math.sin(fase*Math.PI));
                     }
                 }
                 case "Faint" -> {
@@ -1005,7 +1052,7 @@ public final class SpriteCollabUI {
             }
 
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
-                    Math.max(0.05f, Math.min(1f, opacidad))));
+                    Math.max(0f, Math.min(1f, opacidad))));
             BufferedImage spriteBatalla = null;
             if (recursos != null) {
                 String cara = jugador ? "back" : "front";

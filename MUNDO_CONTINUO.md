@@ -10,7 +10,9 @@ Busca las **matas verdes de puntas claras**. Al pisarlas aparece el aviso de hie
 
 ## Pantallas y PC
 
-La aventura usa una sola ventana y conserva su tamaño y posición. Al comenzar un combate, dos grupos de franjas cruzan la pantalla. Las puertas usan un fundido y el PC se abre desde el centro.
+La aventura usa una sola ventana y conserva su tamaño y posición. Al comenzar un combate, dos bandas diagonales se cruzan y dan paso a los dos rivales. Los ataques de agua trazan un arco, los eléctricos forman un rayo y los de fuego dejan una estela. Las puertas se abren con un iris pixelado. El PC y el plano se despliegan desde el centro y se repliegan al volver.
+
+![Demostración de la transición y los efectos de agua y electricidad](docs/Transiciones.gif)
 
 En el PC, cambia entre **Equipo** y **PC** para ver las fichas. Pulsa **Depositar** o **Retirar** en la ficha que quieras mover. Siempre debe quedar al menos un Pokémon en el equipo, con un máximo de seis. Pulsa **Esc** o **Volver** para regresar al interior.
 

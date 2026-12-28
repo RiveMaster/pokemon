@@ -23,7 +23,25 @@ public class PantallasSmokeTest {
                     if(t==0) assert salida.getRGB(x,y)==Color.BLACK.getRGB();
                     if(t==1) assert salida.getRGB(x,y)==Color.WHITE.getRGB();
                 }
-                if(t==.5) assert salida.getRGB(100,100)!=Color.BLACK.getRGB();
+                if(t==.5) {
+                    int y=efecto==Pantallas.Efecto.CIERRE ? 10 : 100;
+                    assert salida.getRGB(100,y)!=Color.BLACK.getRGB() : efecto;
+                }
+            }
+        }
+    }
+
+    private static void ataques() {
+        for(int tipo=0;tipo<4;tipo++) for(int lado:new int[]{1,-1}) {
+            int ox=160-100*lado, dx=160+100*lado;
+            for(double t:new double[]{0,.70,.78,1}) {
+                BufferedImage img=new BufferedImage(320,180,BufferedImage.TYPE_INT_ARGB);
+                Graphics2D g=img.createGraphics();
+                SpriteCollabUI.pintarGolpe(g,Color.ORANGE,ox,125,dx,55,t,2,tipo==1,tipo==2,tipo==3);
+                g.dispose();
+                Rectangle limites=SpriteCollabUI.limites(img,320,180,0);
+                if(t==0 || t==1) assert limites==null;
+                else assert limites!=null && limites.contains(dx,55) : "El golpe no alcanza al objetivo";
             }
         }
     }
@@ -49,6 +67,7 @@ public class PantallasSmokeTest {
 
     public static void main(String[] args) throws Exception {
         efectos();
+        ataques();
         var base=new PokemonBase("Prueba","Normal",null,45,45,45,45,0,null,List.of());
         var a=new PokemonLuchador(base,5,0);
         var b=new PokemonLuchador(base,6,0);
